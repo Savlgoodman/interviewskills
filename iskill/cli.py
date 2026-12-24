@@ -119,10 +119,13 @@ def auth_collections(as_json: bool = typer.Option(False, "--json", help="输出 
 @app.command("sync")
 def cmd_sync(
     collection: str = typer.Option(
-        DEFAULT_COLLECTION_NAME, "--collection", "-c", help="目标收藏夹名称"
+        DEFAULT_COLLECTION_NAME, "--collection", "-c", help="目标自定义收藏夹名称（如 面试）；若传 default/默认 则同步默认收藏夹"
+    ),
+    default_collection: bool = typer.Option(
+        False, "--default-collection", help="没有专门的面试收藏夹时，同步抖音『默认全部收藏』列表"
     ),
     full: bool = typer.Option(
-        False, "--full", help="全量扫描收藏夹所有分页（默认仅从尾部增量拉取最新收藏）"
+        False, "--full", help="全量扫描收藏夹所有分页（默认仅增量拉取最新收藏）"
     ),
     notes_only: bool = typer.Option(
         False, "--notes-only", help="仅拉取图文/长文类型作品，跳过纯视频"
@@ -133,23 +136,54 @@ def cmd_sync(
     limit: Optional[int] = typer.Option(
         None, "--limit", "-n", help="最多归档最近新增的前 N 条作品"
     ),
+    max_warn: int = typer.Option(
+        80, "--max-warn", help="单次预计拉取作品数超过此阈值时先发出预警请求用户确认"
+    ),
+    yes: bool = typer.Option(
+        False, "--yes", "-y", help="确认已知悉默认收藏夹或超量收藏夹风险并继续同步"
+    ),
     redownload: bool = typer.Option(
-        False, "--redownload", help="强制重新下载更新已入库作品的媒体文件"
+        False, "--redownload", help="强制重新检查已入库作品的缺失媒体文件（只增不删，不覆盖已失效作品）"
     ),
     as_json: bool = typer.Option(False, "--json", help="输出 JSON（适合 Agent 调用）"),
 ):
-    """增量拉取抖音收藏夹最新内容，并调用开源引擎下载高清图片、简介与长文正文到本地。"""
+    """增量拉取抖音收藏夹最新内容（支持指定收藏夹或回退默认收藏夹，内置超量预警与只增不删保护）。"""
+    target_label = "默认全部收藏" if default_collection else collection
     if not as_json:
         mode_label = "全量扫描" if full else "增量更新"
-        console.print(f"[cyan]正在执行『{collection}』收藏夹{mode_label}...[/]")
+        console.print(f"[cyan]正在执行『{target_label}』{mode_label}...[/]")
     res = sync_collection(
         collection_name=collection,
+        use_default_collection=default_collection,
         full=full,
         notes_only=notes_only,
         download_video=download_video,
         limit=limit,
         redownload_existing=redownload,
+        max_warn_threshold=max_warn,
+        confirm_large=yes,
     )
+    if res.get("requires_confirmation"):
+        if as_json:
+            _print_json(res)
+            return
+        console.print(Panel(f"[bold yellow]{res['warning']}[/]", title="收藏夹体量 / 默认收藏夹预警"))
+        if typer.confirm("是否确认现在继续执行同步？"):
+            res = sync_collection(
+                collection_name=collection,
+                use_default_collection=default_collection,
+                full=full,
+                notes_only=notes_only,
+                download_video=download_video,
+                limit=limit,
+                redownload_existing=redownload,
+                max_warn_threshold=max_warn,
+                confirm_large=True,
+            )
+        else:
+            console.print("[dim]已取消同步。你可新建独立『面试』收藏夹，或添加 `--limit 30 --yes` 仅拉取最近 30 条。[/]")
+            raise typer.Exit(0)
+
     if as_json:
         _print_json(res)
         return
@@ -392,7 +426,18 @@ def extract_commit(
     for aid in batch.mark_sources_extracted:
         db.update_source_status(aid, "extracted")
     for aid in batch.mark_sources_skipped:
-        db.update_source_status(aid, "skipped", note="Agent 识别为非面试题目内容")
+        db.update_source_status(aid, "skipped", note="Agent 甄别为非面试/非技术相关收藏")
+
+    extracted_cnt = len(batch.mark_sources_extracted)
+    skipped_cnt = len(batch.mark_sources_skipped)
+    batch_total_sources = extracted_cnt + skipped_cnt
+    noise_warning: str | None = None
+    if skipped_cnt >= 3 and batch_total_sources > 0 and (skipped_cnt / batch_total_sources) >= 0.25:
+        pct = round(skipped_cnt * 100 / batch_total_sources)
+        noise_warning = (
+            f"检测到本批次收藏作品中有 {skipped_cnt}/{batch_total_sources} 条（占比 {pct}%）为非面试/非技术相关内容（已自动甄别跳过，未污染题库）。"
+            "强烈建议提醒用户在抖音中单独建立一个『面试』专项收藏夹来归类技术与面经收藏，以大幅提升后续同步效率！"
+        )
 
     res = {
         "ok": True,
@@ -400,14 +445,17 @@ def extract_commit(
         "question_ids": inserted_ids,
         "marked_extracted": batch.mark_sources_extracted,
         "marked_skipped": batch.mark_sources_skipped,
+        "noise_warning": noise_warning,
     }
     if as_json:
         _print_json(res)
         return
     console.print(
-        f"[bold green]提取入库成功！[/] 共处理题目 [bold]{len(inserted_ids)}[/] 道，"
-        f"标记已提取作品 {len(batch.mark_sources_extracted)} 个，跳过作品 {len(batch.mark_sources_skipped)} 个。"
+        f"[bold green]提取入库成功！[/] 共处理条目 [bold]{len(inserted_ids)}[/] 条，"
+        f"标记已提取作品 {extracted_cnt} 个，自动甄别跳过非技术作品 {skipped_cnt} 个。"
     )
+    if noise_warning:
+        console.print(Panel(f"[yellow]{noise_warning}[/]", title="收藏夹分夹建议"))
 
 
 # ======================== QUESTION CRUD ========================

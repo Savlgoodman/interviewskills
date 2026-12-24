@@ -354,19 +354,144 @@ async def list_remote_collections_async() -> list[dict[str, Any]]:
         return result
 
 
-async def sync_collection_async(
-    collection_name: str = DEFAULT_COLLECTION_NAME,
+DEFAULT_LARGE_COLLECTION_WARN_THRESHOLD = 80
+
+
+async def sync_default_favorites_async(
     full: bool = False,
     notes_only: bool = False,
     download_video: bool = True,
     limit: int | None = None,
     redownload_existing: bool = False,
+    confirm_large: bool = False,
 ) -> dict[str, Any]:
     """
-    增量（默认）或全量拉取指定抖音收藏夹，并使用 TikTokDownloader 开源接口下载归档到本地。
-    注意：抖音 collects/video/list 接口分页顺序为 cursor=0（最早收藏） -> cursor=total（最新收藏），
-    因此增量模式会自动定位尾部游标，精准获取最新收藏的增量内容！
+    同步抖音『默认全部收藏』（适用于尚未创建独立『面试』自定义收藏夹的用户）。
+    由于默认收藏夹往往体量巨大且混杂非技术内容，未传 confirm_large (--yes) 时会先返回预警请求用户确认。
+    注意：默认收藏 listcollection 接口分页顺序为 cursor=0（最新收藏） -> 往后翻页（较早收藏）。
     """
+    if not confirm_large:
+        return {
+            "requires_confirmation": True,
+            "collection_name": "默认收藏夹(全部收藏)",
+            "collects_id": "default",
+            "warning": (
+                "你选择了同步『默认全部收藏夹』。默认收藏通常包含大量非技术/日常娱乐作品且数量庞大！"
+                "强烈建议在抖音新建一个独立的『面试』收藏夹；若确认直接从默认收藏拉取，"
+                "请征得用户同意后附带 `--yes`（并推荐搭配 `--limit 30` 仅拉取最近 30 条）重新执行。"
+            ),
+            "newly_archived_count": 0,
+            "archived_items": [],
+        }
+
+    _ensure_vendor_on_path()
+    from src.interface.collection import Collection
+
+    params, cookie_str = await _setup_tiktok_downloader_params()
+    existing_ids = db.get_existing_aweme_ids()
+
+    effective_limit = limit if (limit is not None and limit > 0) else (None if full else 40)
+    max_pages = 3 if effective_limit and effective_limit <= 40 else 15
+
+    async with params:
+        col = Collection(
+            params,
+            cookie=cookie_str,
+            count=20,
+            cursor=0,
+            pages=max_pages,
+        )
+        fetched_items = await col.run()
+
+    candidates: list[tuple[int, dict[str, Any]]] = []
+    consecutive_existing = 0
+    for idx, aw in enumerate(fetched_items or [], 1):
+        aid = str(aw.get("aweme_id") or "")
+        if not aid:
+            continue
+        if not redownload_existing and aid in existing_ids:
+            consecutive_existing += 1
+            if not full and consecutive_existing >= 20:
+                break
+            continue
+        consecutive_existing = 0
+        imgs = aw.get("images") or []
+        _, art_md = parse_article_markdown(aw)
+        is_note = bool(imgs) or aw.get("aweme_type") == 68 or bool(art_md)
+        if notes_only and not is_note:
+            continue
+        candidates.append((idx, aw))
+        if effective_limit is not None and len(candidates) >= effective_limit:
+            break
+
+    archived_records: list[dict[str, Any]] = []
+    for order_idx, aw in candidates:
+        rec = archive_aweme_item(
+            aw,
+            collects_id="default",
+            collects_name="默认收藏夹",
+            collection_order=order_idx,
+            download_video=download_video,
+            cookie_str=cookie_str,
+        )
+        archived_records.append(rec)
+
+    return {
+        "requires_confirmation": False,
+        "collection_name": "默认收藏夹",
+        "collects_id": "default",
+        "remote_total": len(fetched_items or []),
+        "start_cursor": 0,
+        "fetched_count": len(fetched_items or []),
+        "existing_in_db_before": len(existing_ids),
+        "newly_archived_count": len(archived_records),
+        "archived_items": [
+            {
+                "aweme_id": r["aweme_id"],
+                "media_type": r["media_type"],
+                "published_at": r["published_at"],
+                "author_name": r["author_name"],
+                "image_or_file_count": len(r["media_files"]),
+                "desc_preview": (r["desc_text"] or "").replace("\n", " ")[:80],
+                "url": r["url"],
+            }
+            for r in archived_records
+        ],
+    }
+
+
+async def sync_collection_async(
+    collection_name: str = DEFAULT_COLLECTION_NAME,
+    use_default_collection: bool = False,
+    full: bool = False,
+    notes_only: bool = False,
+    download_video: bool = True,
+    limit: int | None = None,
+    redownload_existing: bool = False,
+    max_warn_threshold: int = DEFAULT_LARGE_COLLECTION_WARN_THRESHOLD,
+    confirm_large: bool = False,
+) -> dict[str, Any]:
+    """
+    增量（默认）或全量拉取指定抖音收藏夹（或回退使用默认收藏夹），并使用 TikTokDownloader 开源接口下载归档到本地。
+    内置两道保护：
+    1. 只增不删（远端过期或取消收藏绝不删除/覆盖本地已存记录）；
+    2. 收藏夹体量过大或使用默认收藏夹时，未传 confirm_large (--yes) 会先返回预警提示用户确认。
+    """
+    if use_default_collection or collection_name.strip().lower() in (
+        "default",
+        "默认",
+        "默认收藏夹",
+        "全部收藏",
+    ):
+        return await sync_default_favorites_async(
+            full=full,
+            notes_only=notes_only,
+            download_video=download_video,
+            limit=limit,
+            redownload_existing=redownload_existing,
+            confirm_large=confirm_large,
+        )
+
     _ensure_vendor_on_path()
     from src.interface.collects import Collects, CollectsDetail
 
@@ -381,14 +506,41 @@ async def sync_collection_async(
             None,
         )
         if not target:
-            available = [x.get("collects_name") for x in (cols or [])]
+            available = [
+                f"{x.get('collects_name')}({x.get('total_number', 0)}条)"
+                for x in (cols or [])
+            ]
             raise RuntimeError(
-                f"未找到名为『{collection_name}』的收藏夹（当前可见收藏夹: {available}）。"
-                "若 Cookie 已过期请重新执行 `iskill auth login`。"
+                f"未找到名为『{collection_name}』的自定义收藏夹（当前账号已有收藏夹: {available or '无'}）。"
+                "你可以指定上述已有收藏夹名称，或使用 `--default-collection` 同步默认收藏夹。"
             )
 
         cid = str(target.get("collects_id_str") or target.get("collects_id"))
         total_num = int(target.get("total_number") or 0)
+
+        estimated_pending = (
+            total_num if redownload_existing else max(0, total_num - len(existing_ids))
+        )
+        if (
+            not confirm_large
+            and limit is None
+            and max_warn_threshold > 0
+            and estimated_pending > max_warn_threshold
+        ):
+            return {
+                "requires_confirmation": True,
+                "collection_name": collection_name,
+                "collects_id": cid,
+                "remote_total": total_num,
+                "estimated_new_count": estimated_pending,
+                "warning": (
+                    f"收藏夹『{collection_name}』共有 {total_num} 条作品（预计本次需拉取 {estimated_pending} 条，超过预警阈值 {max_warn_threshold} 条）。"
+                    "如果其中混有较多非面试内容，建议先建立独立的面试收藏夹或使用 `--limit 30` 分批拉取；"
+                    "若确认全部继续拉取，请征得用户确认后加上 `--yes` 参数重新执行。"
+                ),
+                "newly_archived_count": 0,
+                "archived_items": [],
+            }
 
         page_size = 20
         if not full and len(existing_ids) >= page_size and total_num > 0:
@@ -456,6 +608,7 @@ async def sync_collection_async(
         archived_records.append(rec)
 
     return {
+        "requires_confirmation": False,
         "collection_name": collection_name,
         "collects_id": cid,
         "remote_total": total_num,
@@ -562,20 +715,26 @@ def list_remote_collections() -> list[dict[str, Any]]:
 
 def sync_collection(
     collection_name: str = DEFAULT_COLLECTION_NAME,
+    use_default_collection: bool = False,
     full: bool = False,
     notes_only: bool = False,
     download_video: bool = True,
     limit: int | None = None,
     redownload_existing: bool = False,
+    max_warn_threshold: int = DEFAULT_LARGE_COLLECTION_WARN_THRESHOLD,
+    confirm_large: bool = False,
 ) -> dict[str, Any]:
     return asyncio.run(
         sync_collection_async(
             collection_name=collection_name,
+            use_default_collection=use_default_collection,
             full=full,
             notes_only=notes_only,
             download_video=download_video,
             limit=limit,
             redownload_existing=redownload_existing,
+            max_warn_threshold=max_warn_threshold,
+            confirm_large=confirm_large,
         )
     )
 
