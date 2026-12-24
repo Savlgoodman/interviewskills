@@ -1,0 +1,34 @@
+# Auth & Cookies (NEVER commit!)
+.auth/
+*.cookie
+cookies.json
+cookies.txt
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Third-party open-source engines (cloned locally on setup)
+vendor/
+
+# Local Binary Media & SQLite Database (NOT synced to Git)
+data/raw/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+
+# Tracked JSON Snapshots (SYNCED with Git!)
+!data/snapshots/
+!data/snapshots/*.json
+
+# Frontend dependencies & build artifacts
+web/node_modules/
+web/dist/
+.DS_Store
+Thumbs.db

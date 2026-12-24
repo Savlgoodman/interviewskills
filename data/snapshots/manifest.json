@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-24T16:03:12+08:00",
+  "counts": {
+    "sources_total": 74,
+    "items_total": 691,
+    "exam_questions": 658,
+    "knowledge_articles": 33,
+    "exam_questions_answered": 0
+  },
+  "files": {
+    "sources": "sources.json",
+    "questions": "questions.json"
+  },
+  "note": "仅同步结构化文本与元数据，不包含图片与视频二进制文件（媒体文件可在本地经用户同意后通过抖音下载器自动拉取）。"
+}
