@@ -100,7 +100,7 @@
       "多轮对话",
       "状态机",
       "话题切换",
-      "上下文管理"
+      "上下文压缩"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -108,7 +108,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -793,7 +793,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "运营问答Agent",
-      "Tool Calling",
+      "Function Calling",
       "RAG",
       "上下文注入"
     ],
@@ -803,7 +803,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -909,7 +909,7 @@
     "category": "项目拷打",
     "knowledge_tags": [
       "智能客服工单",
-      "多Agent架构",
+      "Multi-Agent",
       "Session隔离",
       "上下文污染"
     ],
@@ -919,7 +919,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -1048,7 +1048,7 @@
     "question_date": "2026-10-13",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Agent Skill",
+      "Skill",
       "Function Calling"
     ],
     "author_reference": null,
@@ -1057,7 +1057,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -1102,7 +1102,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "渐进式披露",
-      "Agent Skill",
+      "Skill",
       "上下文控制"
     ],
     "author_reference": null,
@@ -1111,7 +1111,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -1263,7 +1263,7 @@
     "question_date": "2026-10-13",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长期记忆",
+      "Agent记忆",
       "用户画像提取",
       "记忆去噪"
     ],
@@ -1273,7 +1273,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -1690,7 +1690,7 @@
     "question_date": "2026-10-21",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长短期记忆",
+      "Agent记忆",
       "Task Memory",
       "多轮对话"
     ],
@@ -1700,7 +1700,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -2253,7 +2253,7 @@
     "knowledge_tags": [
       "Loop Engineering",
       "Agent三层架构",
-      "MCP协议",
+      "MCP",
       "渐进式加载",
       "Maker-Checker",
       "Ralph Loop"
@@ -2264,7 +2264,7 @@
     "status": "done",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T15:43:25+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
@@ -4150,7 +4150,7 @@
       "TencentDB-Agent-Memory",
       "分层记忆架构",
       "上下文压缩",
-      "混合检索"
+      "Hybrid Search"
     ],
     "author_reference": null,
     "my_answer": "## 一、 项目背景与传统 Agent Memory 的痛点\n\n**`TencentCloud/TencentDB-Agent-Memory`**（Memory Hub）是腾讯开源的团队级 AI Agent 长期记忆系统（支持私有化本地部署，兼顾数据安全与跨框架复用）。\n\n### 传统 Agent 记忆方案的核心缺陷\n- 绝大多数早期 Memory 项目本质上只是 **「存聊天记录流水账 + 向量检索（Vector Search）召回」**。\n- **三大痛点**：\n  1. **主次不分**：系统不知道哪些是高价值长期原则、哪些是一次性废话，召回大量碎片噪声；\n  2. **缺乏全局情境与证据链**：碎片切片丢失业务上下文，且一旦摘要出错无法回溯核对原始对话；\n  3. **资产孤岛与撑爆上下文**：工具调用日志（Tool Logs）与大型文档塞满上下文窗口，且个人/团队经验（如踩坑 SOP、代码依赖关系）无法跨 Agent、跨框架传递给下一个 Agent。\n\n---\n\n## 二、 四大可复用内存资产（Memory Hub 资产模型）\n\n该系统认为“记忆不只是记住对话，任何有助于下一位特工避免重复造轮子的信息都应沉淀为可共享资产”，因此将对话、文档和代码转化为 **4 类标准化内存资产**：\n\n1. **Chat Memory（聊天内存）**：记录用户偏好、架构决策历史、故障排查经验与互动上下文；\n2. **Skill（技能资产）**：将验证过的工作流沉淀为带触发条件、执行步骤与校验规则的可复用技能；\n3. **LLM-Wiki（结构化知识库）**：将零散文档与架构说明转化为结构化维基页面；\n4. **CodeGraph（代码图谱）**：静态与动态索引代码仓库的**符号（Symbols）、文件、调用关系与变更影响路径**。\n\n---\n\n## 三、 核心架构一：四层长期记忆金字塔（Capture → Extract → Compose）\n\n内存不是扁平的记录，而是通过异步流水线逐层细化的 **四层金字塔结构**，各司其职且双向串联：\n\n| 记忆层级 | 存储内容定义 | 核心职责定位 | 检索与使用时机 |\n| :--- | :--- | :--- | :--- |\n| **L0 对话**<br>（Conversation） | **原始对话流水账**：包含完整背景，一字不改、不做任何提炼 | **留证据**<br>核实准确措辞、时间戳、报错原文与最初来源 | 纠错溯源、需要精确原始证据链时按索引下钻读取 |\n| **L1 原子**<br>（Atom / 记忆卡片） | 从对话中结构化提取的**独立事实、偏好、约束条件与关键事件**（类似带来源标记的会议纪要卡片） | **保精度**<br>可操作细粒度事实的精确回忆 | 需要具体参数、历史约定细节时通过混合检索召回 |\n| **L2 场景**<br>（Scenario / 场景档案） | 围绕**同一项目或业务情境**，将相关记忆卡片打包聚合而成的结构化知识块 | **保情境**<br>按业务情境组织，快速恢复项目级可用上下文 | 切入具体项目/任务模块时提供高相关度情境引导 |\n| **L3 核心/画像**<br>（Persona / 人格摘要） | 跨场景汇总出的**长期特征、稳定偏好模式、高水平认知与核心 SOP** | **保效率**<br>高密度画像摘要，让 Agent 秒级进入用户与团队语境 | 日常对话默认轻量注入，极低 Token 开销 |\n\n### 分层生成与下钻检索闭环\n> **核心设计哲学**：「不是把历史塞回提示词，而是把历史变成**可下钻的结构索引**。」\n\n- **平时高密度导引**：常规交互仅依赖 **L2 / L3** 提供极高信息密度的上下文引导；\n- **按需混合检索下钻**：当任务需要核查具体事实时，系统通过 **BM25（关键词精确匹配） + 向量检索（语义相似） + RRF（Reciprocal Rank Fusion 倒数排序融合）** 回退下钻至 **L1 / L0**；\n- **防爆窗护栏**：召回结果严格受**物品数量、字符预算上限与时间窗口**三重约束，严防历史记忆淹没当前上下文窗口。\n\n---\n\n## 四、 核心架构二：短期上下文卸载与超阈值自适应压缩\n\n针对单次复杂长任务中 Tool Calling 日志迅速膨胀的问题，系统设计了 **短期上下文卸载（Context Offload）** 与 **自适应分级压缩（Adaptive Compression）**：\n\n1. **工具结果不再常驻上下文**：\n   - 原始庞大的 `Tool logs`（入参、长输出、报错堆栈）全文落盘至 `refs/*.md`；\n   - 提取紧凑摘要与重要度评分存入 `offload`（`.jsonl`）；\n   - 当前活跃上下文中只保留一张轻量的 **Mermaid 认知地图（记录 `node_id` 与任务推理拓扑关系）**。\n2. **超阈值分级压缩策略（Token Policy）**：\n   - 实时快速估算上下文 Token 占用率，未超阈值不动上下文，越过水位线后按等级渐进压缩：\n     - **50% 水位（Mild）**：轻快收拢旧的工具执行结果，替换为引用指针；\n     - **85% 水位（Aggressive）**：深度压缩早期多轮中间推理过程；\n     - **95% 水位（Emergency）**：紧急极限压缩，仅保留 Persona + Mermaid 认知拓扑 + 最近关键状态（但底层 `refs` 证据链依然完整可恢复）。\n\n---\n\n## 五、 核心架构三：装备化权限隔离与按需工具暴露\n\n1. **记忆是特工的“装备配置”（Binding + ACL）**：\n   - 聊天记忆、Skill、Wiki 和 CodeGraph 统一注册为内存资产，通过 **绑定范围（团队级 / 用户级 / Agent 级） + ACL 访问控制列表** 实现最小权限可见性。\n   - 个人对话默认私密；经审核的项目背景、历史架构决策与调试经验可挂载给团队新 Agent，实现“新成员第一天即加载团队经验存档，切换模型或框架无需重新训练”。\n2. **知识按需调用而非一次性注入**：\n   - Wiki 文档与 CodeGraph 代码图谱通过标准工具协议（如 `/v3/tools/list`、`/v3/tools/call`）暴露为可发现能力。Agent 先感知有哪些知识源，只有在真正需要时才调用接口拉取对应页面、代码符号或调用链影响路径进入上下文。\n\n---\n\n## 💡 面试/实战速记要点\n\n- **回答“如何设计生产级 Agent 记忆系统”高分框架**：\n  1. **长期记忆分层（L0~L3 金字塔）**：L0 原始对话留证据 → L1 原子事实保精度 → L2 场景档案保情境 → L3 全局画像保效率，检索走 `L3/L2 导引 + BM25/向量/RRF 下钻 L1/L0`；\n  2. **短期工作记忆防爆窗**：大体积 `Tool logs` 卸载落盘（`refs/*.md` + `.jsonl` 摘要），上下文仅留任务拓扑图，按 `50% / 85% / 95%` Token 水位分级自适应压缩；\n  3. **多资产与多租户治理**：不止存对话，还沉淀 `Skill / Wiki / CodeGraph`，用 `Scope 绑定 + ACL` 隔离隐私与共享团队经验，并通过 Tool Calling 按需拉取而非全量塞入 System Prompt。",
@@ -4158,7 +4158,7 @@
     "status": "done",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:53+08:00",
-    "updated_at": "2026-12-24T15:43:25+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
@@ -4515,7 +4515,7 @@
     "question_date": "2026-06-29",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Agent Skill",
+      "Skill",
       "SKILL.md",
       "技能检索"
     ],
@@ -4525,7 +4525,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:54+08:00",
-    "updated_at": "2026-12-24T14:57:54+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -5044,7 +5044,7 @@
     "question_date": "2026-07-28",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Agent Skill",
+      "Skill",
       "Prompt工程",
       "按需加载",
       "确定性执行",
@@ -5057,7 +5057,7 @@
     "status": "done",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:54+08:00",
-    "updated_at": "2026-12-24T15:43:25+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
@@ -5186,7 +5186,7 @@
     "question_date": "2026-08-01",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Tool Calling",
+      "Function Calling",
       "JSON Schema",
       "参数校验",
       "安全兜底"
@@ -5197,7 +5197,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:54+08:00",
-    "updated_at": "2026-12-24T14:57:54+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -5600,7 +5600,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "Agent",
-      "Tool Calling",
+      "Function Calling",
       "ReAct"
     ],
     "author_reference": "原帖候选人复盘：定义工具（如查天气 API、计算器），给每个工具写描述和入参格式，LLM 根据用户意图选工具，解析返回结果再决定下一步，循环直到任务完成。核心是 ReAct（思考-行动-观察）三步循环，并处理好工具调用失败的重试和异常兜底。",
@@ -5609,7 +5609,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -5787,7 +5787,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "Agent调用链路",
-      "Tool Calling"
+      "Function Calling"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -5795,7 +5795,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -5948,7 +5948,6 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "Agent记忆",
-      "长期记忆",
       "短期记忆"
     ],
     "author_reference": null,
@@ -5957,7 +5956,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -6456,8 +6455,7 @@
     "question_date": "2026-08-22",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "大模型幻觉",
-      "幻觉治理"
+      "大模型幻觉"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -6465,7 +6463,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -6484,7 +6482,7 @@
     "knowledge_tags": [
       "格式约束",
       "结构化输出",
-      "幻觉控制",
+      "大模型幻觉",
       "Prompt优化"
     ],
     "author_reference": null,
@@ -6493,7 +6491,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -7934,7 +7932,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "数据库连接池泄露导致服务雪崩怎么办？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -7950,7 +7948,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -7959,7 +7957,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "JVM 内存泄漏引发 Full GC 风暴怎么解决？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -7975,7 +7973,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -7984,7 +7982,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "业务系统的日志是怎么设计的？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -8000,7 +7998,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8009,7 +8007,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "缓存和数据库不一致怎么办？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -8024,7 +8022,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8033,7 +8031,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "Kafka 消息积压，消费不过来怎么办？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -8049,7 +8047,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8058,7 +8056,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "布隆过滤器误判怎么办？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -8074,7 +8072,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8083,7 +8081,7 @@
     "source_image_indices": [],
     "item_type": "question",
     "question_text": "Kafka 重复消费怎么处理？怎么保证消息顺序性？",
-    "company": "通用高频",
+    "company": "未注明",
     "department_or_role": "Java后端开发",
     "interview_round": null,
     "question_date": "2026-12-22",
@@ -8100,7 +8098,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8170,7 +8168,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "Skill匹配",
-      "意图路由"
+      "意图识别"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -8178,7 +8176,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8221,7 +8219,7 @@
     "question_date": "2026-06-23",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长短期记忆",
+      "Agent记忆",
       "Memory设计"
     ],
     "author_reference": null,
@@ -8230,7 +8228,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8247,7 +8245,7 @@
     "question_date": "2026-06-23",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长期记忆",
+      "Agent记忆",
       "Memory设计"
     ],
     "author_reference": null,
@@ -8256,7 +8254,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -8273,7 +8271,7 @@
     "question_date": "2026-06-23",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长期记忆",
+      "Agent记忆",
       "记忆治理"
     ],
     "author_reference": null,
@@ -8282,7 +8280,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -9808,7 +9806,7 @@
     "category": "后端与架构",
     "knowledge_tags": [
       "幂等性",
-      "工具调用",
+      "Function Calling",
       "重试机制"
     ],
     "author_reference": null,
@@ -9817,7 +9815,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -10263,7 +10261,7 @@
     "question_date": "2026-10-21",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长期记忆",
+      "Agent记忆",
       "Long-Term Memory",
       "分层记忆架构",
       "混合检索RRF",
@@ -10276,7 +10274,7 @@
     "status": "done",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T15:43:25+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
@@ -10635,7 +10633,7 @@
     "question_date": "2026-10-25",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Tool Calling",
+      "Function Calling",
       "工具调用准确率"
     ],
     "author_reference": null,
@@ -10644,7 +10642,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -11318,7 +11316,7 @@
     "question_date": "2026-10-22",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "上下文管理",
+      "上下文压缩",
       "分层记忆",
       "Working Memory"
     ],
@@ -11328,7 +11326,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -13664,7 +13662,7 @@
     "question_date": "2026-12-05",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "长期记忆",
+      "Agent记忆",
       "Markdown记忆",
       "RAG记忆"
     ],
@@ -13674,7 +13672,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -14618,7 +14616,7 @@
     "question_date": "2026-07-14",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Tool Calling",
+      "Function Calling",
       "MCP"
     ],
     "author_reference": null,
@@ -14627,7 +14625,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:59+08:00",
-    "updated_at": "2026-12-24T14:57:59+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -14644,7 +14642,7 @@
     "question_date": "2026-07-14",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "上下文管理"
+      "上下文压缩"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -14652,7 +14650,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:59+08:00",
-    "updated_at": "2026-12-24T14:57:59+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -15229,7 +15227,7 @@
       "Agent架构",
       "Git Worktree",
       "Maker-Checker",
-      "Skills",
+      "Skill",
       "研发自动化"
     ],
     "author_reference": "基于 Addy Osmani（2026.06，addyosmani.com/blog/loop-engineering）的核心工程转向：\n从“提示代理（Prompting Agents）”转向“设计会提示代理的系统”——人不再逐轮手动驱动代理；而是由人设计循环（Loop），由循环持续驱动代理闭环执行。",
@@ -15238,7 +15236,7 @@
     "status": "done",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T15:43:25+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
@@ -15938,7 +15936,7 @@
     "question_date": "2026-08-06",
     "category": "项目拷打",
     "knowledge_tags": [
-      "MCP协议",
+      "MCP",
       "Resource Metadata",
       "工具发现"
     ],
@@ -15948,7 +15946,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -15965,7 +15963,7 @@
     "question_date": "2026-08-06",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "Skills",
+      "Skill",
       "MCP",
       "Agent扩展"
     ],
@@ -15975,7 +15973,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -16100,7 +16098,7 @@
     "question_date": "2026-08-06",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "混合检索",
+      "Hybrid Search",
       "RAG降噪",
       "权重调优"
     ],
@@ -16110,7 +16108,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -16506,7 +16504,7 @@
     "category": "大模型与Agent",
     "knowledge_tags": [
       "用户画像",
-      "长期记忆",
+      "Agent记忆",
       "个性化偏好"
     ],
     "author_reference": null,
@@ -16515,7 +16513,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -18208,7 +18206,7 @@
     "question_date": "2026-10-02",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "MCP协议",
+      "MCP",
       "MCP Server",
       "工具接入",
       "Function Calling"
@@ -18219,7 +18217,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {
@@ -18237,7 +18235,7 @@
     "question_date": "2026-10-02",
     "category": "大模型与Agent",
     "knowledge_tags": [
-      "MCP协议",
+      "MCP",
       "异步回调",
       "Notification",
       "SSE",
@@ -18249,7 +18247,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
+    "updated_at": "2026-12-24T16:43:10+08:00",
     "answered_at": null
   },
   {

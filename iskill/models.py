@@ -13,6 +13,10 @@ class ExtractedQuestionItem(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    overwrite_question_id: int | None = Field(
+        default=None,
+        description="可选：当针对已有条目（如重新深度分析某个知识点 #ID）进行重提覆盖时，指定目标题目 ID 原地更新，避免改标题产生重复卡片",
+    )
     source_aweme_id: str = Field(..., description="来源抖音作品 aweme_id")
     source_image_indices: list[int] = Field(
         default_factory=list,
@@ -73,6 +77,10 @@ class ExtractCommitBatch(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
+    replace_sources: list[str] = Field(
+        default_factory=list,
+        description="可选：重提整条源作品前，先清空这些 aweme_id 下未共创的旧条目再重新写入（保护已有 my_answer 的真题）",
+    )
     mark_sources_extracted: list[str] = Field(
         default_factory=list,
         description="提取完成后需标记为 extracted 状态的 aweme_id 列表",
@@ -88,7 +96,7 @@ class ExtractCommitBatch(BaseModel):
 
 
 class QuestionUpdateInput(BaseModel):
-    """更新题目或知识点基础信息"""
+    """更新题目或知识点基础信息（支持真题 <-> 知识点安全互转）"""
 
     question_text: str | None = None
     item_type: Literal["question", "knowledge"] | None = None
@@ -98,9 +106,12 @@ class QuestionUpdateInput(BaseModel):
     question_date: str | None = None
     category: str | None = None
     knowledge_tags: list[str] | None = None
+    source_image_indices: list[int] | None = None
     author_reference: str | None = None
     status: Literal["todo", "discussing", "done", "review"] | None = None
     is_starred: bool | None = None
+    clear_answer: bool | None = None
+    demote_answer_to_reference: bool | None = None
 
 
 class AnswerSaveInput(BaseModel):

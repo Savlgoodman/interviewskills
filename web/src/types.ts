@@ -84,6 +84,7 @@ export interface SourceItem {
   extract_note: string;
   synced_at: string;
   question_count?: number;
+  questions?: Question[];
 }
 
 export interface DashboardStats {
@@ -105,5 +106,6 @@ export interface DashboardStats {
   };
   companies: { name: string; count: number }[];
   categories: { name: string; count: number }[];
+  hot_tags: { name: string; count: number }[];
   timeline: { month: string; count: number }[];
 }

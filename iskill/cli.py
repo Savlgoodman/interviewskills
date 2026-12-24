@@ -376,6 +376,37 @@ def source_add(
         raise typer.Exit(1)
 
 
+@source_app.command("purge")
+def source_purge(
+    aweme_id: str = typer.Argument(..., help="要清空提取题目的源作品 aweme_id"),
+    reset: bool = typer.Option(
+        True, "--reset/--no-reset", help="清空题目后是否将该源作品状态重置为 pending 以便重新提取"
+    ),
+    force: bool = typer.Option(
+        False, "--force", help="强制删除（包含已共创回答的真题与星标题；默认保护这些记录不被删除）"
+    ),
+    as_json: bool = typer.Option(False, "--json", help="输出 JSON"),
+):
+    """清空某个抖音视频/图文作品下拆出的不准确题目，并可重置为 pending 重新提取。"""
+    if not db.get_source(aweme_id):
+        console.print(f"[red]未找到源作品 {aweme_id}[/]")
+        raise typer.Exit(1)
+    res = db.delete_questions_batch(
+        source_aweme_id=aweme_id,
+        reset_source_pending=reset,
+        force=force,
+    )
+    if as_json:
+        _print_json(res)
+        return
+    console.print(
+        f"[green]✔ 已从源作品 {aweme_id} 清理 {res['deleted_count']} 条记录"
+        + (f"（已自动保护 {len(res['protected_ids'])} 条已共创/星标题: {res['protected_ids']}）" if res["protected_ids"] else "")
+        + ("，作品状态已重置为 pending 待重新提取。" if res["source_reset_to_pending"] else "")
+        + "[/]"
+    )
+
+
 @source_app.command("mark")
 def source_mark(
     aweme_id: str = typer.Argument(..., help="作品 aweme_id"),
@@ -422,6 +453,8 @@ def extract_commit(
         console.print(str(exc))
         raise typer.Exit(2)
 
+    for aid in batch.replace_sources:
+        db.delete_questions_batch(source_aweme_id=aid, force=False)
     inserted_ids = [db.insert_extracted_question(item) for item in batch.items]
     for aid in batch.mark_sources_extracted:
         db.update_source_status(aid, "extracted")
@@ -484,10 +517,74 @@ def question_stats(as_json: bool = typer.Option(False, "--json", help="输出 JS
     )
 
 
+@question_app.command("tags")
+def question_tags(
+    item_type: Optional[str] = typer.Option(
+        "question", "--type", help="question (面试真题) | knowledge (面试知识点) | all"
+    ),
+    company: Optional[str] = typer.Option(None, "--company", help="限定某家公司查看其高频考点词条"),
+    category: Optional[str] = typer.Option(None, "--category", help="限定某个一级分类"),
+    limit: int = typer.Option(30, "--limit", "-n", help="显示前 N 个高频词条"),
+    as_json: bool = typer.Option(False, "--json", help="输出 JSON"),
+):
+    """统计并展示 Agent 标注的高频考点词条排行榜（点击/传入 --tag 即可反查对应真题）。"""
+    it = None if item_type == "all" else item_type
+    st = db.get_dashboard_stats(item_type=it, company=company, category=category)
+    tags = st["hot_tags"][:limit]
+    if as_json:
+        _print_json(tags)
+        return
+    scope = " / ".join(filter(None, [item_type, company, category])) or "全部"
+    t = Table(title=f"高频考点词条 Top {len(tags)} (范围: {scope})")
+    t.add_column("排名", justify="right", style="dim")
+    t.add_column("考点词条 (Tag)", style="bold cyan")
+    t.add_column("出现题数", justify="right", style="green")
+    for idx, tg in enumerate(tags, 1):
+        t.add_row(str(idx), tg["name"], str(tg["count"]))
+    console.print(t)
+
+
+@question_app.command("random")
+def question_random(
+    company: Optional[str] = typer.Option(None, "--company", help="按公司限定范围"),
+    category: Optional[str] = typer.Option(None, "--category", help="按一级分类限定范围"),
+    tag: Optional[str] = typer.Option(None, "--tag", help="按高频考点词条限定范围"),
+    status: Optional[str] = typer.Option(None, "--status", help="todo | discussing | done | review"),
+    item_type: str = typer.Option("question", "--type", help="默认抽取面试真题 question"),
+    starred: bool = typer.Option(False, "--starred", help="仅从星标重点题中抽取"),
+    as_json: bool = typer.Option(False, "--json", help="输出 JSON"),
+):
+    """在指定范围内随机抽取一道面试真题（用于自测盲测或让 Agent 模拟面试提问）。"""
+    q = db.get_random_question(
+        company=company,
+        category=category,
+        tag=tag,
+        status=status,
+        item_type=None if item_type == "all" else item_type,
+        starred_only=starred,
+    )
+    if not q:
+        console.print("[yellow]当前筛选条件下没有可抽取的题目。[/]")
+        raise typer.Exit(1)
+    if as_json:
+        _print_json(q)
+        return
+    console.print(
+        Panel(
+            f"题号: [bold cyan]#{q['id']}[/] | 公司: [magenta]{q['company']}[/] "
+            f"({q.get('interview_round') or '-'}) | 日期: {q.get('question_date') or '-'}\n"
+            f"分类: [green]{q['category']}[/] | 词条: {', '.join(q['knowledge_tags']) or '-'}\n\n"
+            f"[bold yellow]{q['question_text']}[/]",
+            title="随机抽题自测",
+        )
+    )
+
+
 @question_app.command("list")
 def question_list(
     company: Optional[str] = typer.Option(None, "--company", help="按公司筛选，如 字节跳动"),
     category: Optional[str] = typer.Option(None, "--category", help="按分类筛选，如 大模型与Agent"),
+    tag: Optional[str] = typer.Option(None, "--tag", help="按高频考点词条精确筛选，如 MCP / RAG"),
     item_type: Optional[str] = typer.Option(None, "--type", help="按条目类型筛选: question (面试真题) | knowledge (面试知识点)"),
     status: Optional[str] = typer.Option(None, "--status", help="todo | discussing | done | review"),
     search: Optional[str] = typer.Option(None, "--search", "-q", help="关键词搜索"),
@@ -499,6 +596,7 @@ def question_list(
     rows = db.list_questions(
         company=company,
         category=category,
+        tag=tag,
         item_type=item_type,
         status=status,
         starred_only=starred,
@@ -613,23 +711,50 @@ def question_add(
     console.print(f"[green]已新增题目 #{qid}[/]")
 
 
+def _parse_id_spec(spec: str) -> list[int]:
+    out: list[int] = []
+    for part in spec.split(","):
+        p = part.strip()
+        if not p:
+            continue
+        if "-" in p:
+            a, b = p.split("-", 1)
+            out.extend(range(int(a.strip()), int(b.strip()) + 1))
+        else:
+            out.append(int(p))
+    return sorted(set(out))
+
+
 @question_app.command("update")
 def question_update(
     question_id: int = typer.Argument(..., help="题目 ID"),
-    text: Optional[str] = typer.Option(None, "--text", help="修改题干"),
+    text: Optional[str] = typer.Option(None, "--text", help="修改题干或标题"),
+    item_type: Optional[str] = typer.Option(None, "--type", help="转换类型: question (面试真题) | knowledge (面试知识点)"),
     company: Optional[str] = typer.Option(None, "--company", help="修改公司"),
     role: Optional[str] = typer.Option(None, "--role", help="修改岗位/部门"),
     interview_round: Optional[str] = typer.Option(None, "--round", help="修改面试轮次"),
     date: Optional[str] = typer.Option(None, "--date", help="修改时间标注"),
     category: Optional[str] = typer.Option(None, "--category", help="修改分类"),
     tags: Optional[str] = typer.Option(None, "--tags", help="逗号分隔的考点标签"),
+    images: Optional[str] = typer.Option(None, "--images", help="逗号分隔的原图页码，如 1,2"),
+    ref: Optional[str] = typer.Option(None, "--ref", help="更新原帖作者参考内容"),
     status: Optional[str] = typer.Option(None, "--status", help="todo | discussing | done | review"),
     star: Optional[bool] = typer.Option(None, "--star/--unstar", help="设置或取消星标"),
+    clear_answer: bool = typer.Option(False, "--clear-answer", help="清空 my_answer（例如知识点误判转回真题时重置留白）"),
+    demote_answer: bool = typer.Option(
+        True, "--demote-answer/--no-demote-answer", help="从 knowledge 转为 question 时，自动将原提炼正文降级移入折叠参考并清空 my_answer"
+    ),
 ):
-    """更新题目的元信息或状态。"""
-    kwargs = {}
+    """更新题目的元信息、状态或转换『真题 <-> 知识点』类型。"""
+    kwargs: dict = {}
     if text is not None:
         kwargs["question_text"] = text
+    if item_type is not None:
+        kwargs["item_type"] = item_type
+        if item_type == "question":
+            kwargs["demote_answer_to_reference"] = demote_answer
+            if demote_answer or clear_answer:
+                kwargs["clear_answer"] = True
     if company is not None:
         kwargs["company"] = company
     if role is not None:
@@ -642,25 +767,55 @@ def question_update(
         kwargs["category"] = category
     if tags is not None:
         kwargs["knowledge_tags"] = [x.strip() for x in tags.split(",") if x.strip()]
+    if images is not None:
+        kwargs["source_image_indices"] = [int(x.strip()) for x in images.split(",") if x.strip().isdigit()]
+    if ref is not None:
+        kwargs["author_reference"] = ref
     if status is not None:
         kwargs["status"] = status
     if star is not None:
         kwargs["is_starred"] = star
+    if clear_answer:
+        kwargs["clear_answer"] = True
 
     ok = db.update_question(question_id, QuestionUpdateInput(**kwargs))
     if not ok:
         console.print(f"[red]更新失败或无变更 (题目 #{question_id})[/]")
         raise typer.Exit(1)
-    console.print(f"[green]已更新题目 #{question_id}[/]")
+    console.print(f"[green]✔ 已更新条目 #{question_id}[/]")
 
 
 @question_app.command("delete")
-def question_delete(question_id: int = typer.Argument(..., help="题目 ID")):
-    """删除指定题目。"""
-    if not db.delete_question(question_id):
-        console.print(f"[red]未找到题目 #{question_id}[/]")
+def question_delete(
+    question_id: Optional[int] = typer.Argument(None, help="单个题目 ID"),
+    ids: Optional[str] = typer.Option(None, "--ids", help="批量 ID 或区间，如 12,15,20-28"),
+    source: Optional[str] = typer.Option(None, "--source", help="删除指定源作品 aweme_id 下的所有题目"),
+    force: bool = typer.Option(False, "--force", help="强制删除（默认保护已共创答案的真题与星标题）"),
+):
+    """删除单道或多道题目（支持 --ids 区间或 --source 按视频/图文整批删除）。"""
+    target_ids: list[int] = []
+    if question_id is not None:
+        target_ids.append(question_id)
+    if ids:
+        target_ids.extend(_parse_id_spec(ids))
+
+    if not target_ids and not source:
+        console.print("[red]请指定要删除的题目 ID、--ids 区间或 --source <aweme_id>[/]")
         raise typer.Exit(1)
-    console.print(f"[green]已删除题目 #{question_id}[/]")
+
+    res = db.delete_questions_batch(
+        ids=target_ids or None,
+        source_aweme_id=source,
+        force=force,
+    )
+    console.print(
+        f"[green]✔ 已删除 {res['deleted_count']} 条记录[/]"
+        + (
+            f" [yellow]（已自动保护 {len(res['protected_ids'])} 条已共创/星标题: {res['protected_ids']}，如需强删请加 --force）[/]"
+            if res["protected_ids"]
+            else ""
+        )
+    )
 
 
 # ======================== CO-CREATED ANSWER ========================

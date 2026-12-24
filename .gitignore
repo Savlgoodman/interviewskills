@@ -27,6 +27,10 @@ data/*.db-shm
 !data/snapshots/
 !data/snapshots/*.json
 
+# Agent high-privilege custom batch scripts (gitignored except template)
+scripts/ops/*
+!scripts/ops/_template.py
+
 # Frontend dependencies & build artifacts
 web/node_modules/
 web/dist/

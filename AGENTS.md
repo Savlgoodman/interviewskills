@@ -112,6 +112,35 @@
 
 ---
 
+### 工作流 C：纠错重提、单知识点深度重做与 `scripts/ops/` 高权限批量治理
+
+1. **删除某条视频/图文拆出的不准题目并重新提取**：
+   ```bash
+   # 清空该源作品下的题目并重置为 pending（默认自动保护已写 my_answer 的共创真题与星标题；强删加 --force）
+   iskill source purge <aweme_id> --reset
+   ```
+   随后即可重新用多模态读取该作品媒体并通过 `iskill extract commit`（或在 JSON 中传入 `"replace_sources": ["<aweme_id>"]`）入库。
+2. **重新深度分析某个面试知识点（`#ID`）**：
+   - 使用多模态完整重读对应原视频（`frames` + `transcript`）或图集长文，整理好新版深度结构化 Markdown 后，可在 `extract commit` 中指定 `"overwrite_question_id": <ID>`（或直接调用 `iskill answer save <ID> --answer-file new_kn.md --status done`）原地覆盖更新，绝不产生重复幽灵卡片！
+3. **单题/多题删除与「真题 ↔ 知识点」类型转换**：
+   ```bash
+   iskill question delete --ids "12,15,20-25"              # 支持单 ID、逗号列表、区间或 --source <aweme_id>
+   iskill question update <id> --type question             # 知识点转真题（自动将原正文降级至折叠参考并清空留白）
+   iskill question update <id> --type knowledge            # 真题转知识点
+   ```
+4. **授权 Agent 在 `scripts/ops/` 下自写高权限批量治理脚本**：
+   - 当用户提出大批量复杂操作（如“批量删除某类水题”、“跨帖相似题去重”、“统一清洗公司名或合并同义词条标签”）而常规 CLI 不够灵活时，**允许 Agent 直接在 `scripts/ops/` 目录下编写并执行自定义 Python 脚本**（该目录除 `_template.py` 外已被 `.gitignore` 自动忽略，不会污染 Git 仓库）。
+   - 编写脚本时请参考 `scripts/ops/_template.py` 并优先使用官方事务护栏：
+     ```python
+     from iskill.ops import batch_session
+
+     with batch_session(protect_answered=True, dry_run=False) as conn:
+         # 默认自动保护用户已共创回答的真题与星标题不被误删，且提交前自动校验 JSON 列合法性
+         conn.execute("...")
+     ```
+
+---
+
 ## 4. CLI 命令与目录结构速查
 
 ### 目录结构
@@ -135,17 +164,21 @@ iskill fetch <url_or_aweme_id> --download-video         # 单链接爬取或补�
 
 iskill source list --status pending --json              # 查看待多模态提取的图文/视频列表
 iskill source show <aweme_id>                           # 查看单条源作品详情及本地媒体路径
+iskill source add "<抖音URL或分享口令>"                 # 主动通过抖音链接/短链添加新信息源
+iskill source purge <aweme_id> --reset                  # 清空某源作品拆出的题目并重置为 pending 重提
 iskill source mark <aweme_id> --status skipped          # 标记跳过非面试作品
 
-iskill extract schema                                   # 查看客观提取 JSON Schema（禁填 my_answer）
-iskill extract commit --file batch.json                 # 批量入库提取出的面试题
+iskill extract schema                                   # 查看提取 JSON Schema
+iskill extract commit --file batch.json                 # 批量入库提取出的面试真题与知识点
 
 iskill question stats                                   # 查看题库公司/分类/状态统计
-iskill question list --company "字节跳动" --status todo # 多维筛选题目
+iskill question tags --type question --limit 30         # 查看 Agent 赋予的高频考点词条排行榜
+iskill question random --company "字节跳动"             # 按条件随机抽取一道题自测
+iskill question list --tag "MCP" --status todo          # 按公司/分类/高频词条(--tag)多维筛选
 iskill question show <id>                               # 查看单题详情
 iskill question add --text "..." --company "..."        # 手动新增题目
-iskill question update <id> --company "..." --star      # 修改题目属性或加星标
-iskill question delete <id>                             # 删除题目
+iskill question update <id> --type question             # 修改属性、加星标或转换 真题<->知识点
+iskill question delete --ids "10,12-15"                 # 支持单题、多 ID 区间或 --source 批量删除
 
 iskill answer save <id> --answer-file ans.md --status done  # 【讨论确认后】保存共创答案
 

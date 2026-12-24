@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import {
+  ArrowRightLeft,
   ArrowUpDown,
   BarChart3,
   BookMarked,
@@ -19,11 +20,15 @@ import {
   Copy,
   Edit3,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileText,
   Film,
   Filter,
+  Flame,
   FolderSync,
   GripVertical,
+  Hash,
   Image as ImageIcon,
   Layers,
   LayoutGrid,
@@ -40,21 +45,25 @@ import {
   RotateCcw,
   RotateCw,
   Search,
+  Shuffle,
   Sparkles,
   Star,
   Sun,
   Tag,
   Target,
+  Trash2,
   X,
 } from 'lucide-react';
 import {
   addSourceByUrl,
+  deleteQuestionById,
   fetchQuestionDetail,
   fetchQuestionSummaries,
   fetchSourceDetail,
   fetchSourceSummaries,
   fetchStats,
   patchQuestion,
+  purgeSourceQuestions,
   putAnswer,
 } from './api';
 import type {
@@ -66,11 +75,6 @@ import type {
   SourceSummary,
 } from './types';
 
-/**
- * Viewport-aware Lazy Image:
- * Only assigns `src` and begins network fetch + async decode when entering within
- * `rootMargin` of the visible viewport, preventing main-thread decode jank.
- */
 function ViewportLazyImage({
   src,
   alt,
@@ -202,6 +206,22 @@ export default function App() {
     localStorage.setItem('iskill_theme', theme);
   }, [theme]);
 
+  // Blind Recall Mode (二刷盲测)
+  const [blindMode, setBlindMode] = useState<boolean>(
+    () => localStorage.getItem('iskill_blind_mode') === '1'
+  );
+  const [revealedIds, setRevealedIds] = useState<Set<number>>(new Set());
+
+  useEffect(() => {
+    localStorage.setItem('iskill_blind_mode', blindMode ? '1' : '0');
+    if (blindMode) {
+      setRevealedIds(new Set());
+    }
+  }, [blindMode]);
+
+  // Capsule Wall Mode: 'company' (or 'category' in knowledge tab) vs 'hot_tags' (高频考点词条)
+  const [capsuleMode, setCapsuleMode] = useState<'primary' | 'tags'>('primary');
+
   // Collapsible Top 3 Cards
   const [collapseStats, setCollapseStats] = useState<boolean>(
     () => localStorage.getItem('iskill_col_stats') === '1'
@@ -250,6 +270,7 @@ export default function App() {
   });
 
   const workbenchRef = useRef<HTMLDivElement | null>(null);
+  const leftListScrollRef = useRef<HTMLDivElement | null>(null);
   const dragStateRef = useRef<{
     which: 'left' | 'right' | null;
     startX: number;
@@ -318,7 +339,7 @@ export default function App() {
 
   const resetPaneWidths = () => setPaneWidths(DEFAULT_WIDTHS);
 
-  // Core Data State: Lightweight Directory Summaries + Single On-Demand Detail!
+  // Core Data State
   const [activeTab, setActiveTab] = useState<'all' | 'question' | 'knowledge' | 'sources'>(
     'question'
   );
@@ -328,13 +349,13 @@ export default function App() {
     QUESTION_PAGE_CHUNK
   );
 
-  // Single selected item detail (loaded on demand when clicked!)
+  // Single selected item detail (on-demand)
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
   const [selectedQuestion, setSelectedQuestion] = useState<Question | null>(null);
   const [detailLoading, setDetailLoading] = useState<boolean>(false);
   const detailCacheRef = useRef<Map<number, Question>>(new Map());
 
-  // Lightweight source summaries + progressive render count
+  // Lightweight source summaries
   const [sourceSummaries, setSourceSummaries] = useState<SourceSummary[]>([]);
   const [visibleSourcesCount, setVisibleSourcesCount] = useState<number>(
     SOURCE_PAGE_CHUNK
@@ -344,6 +365,8 @@ export default function App() {
   // Filters
   const [selectedCompany, setSelectedCompany] = useState<string>('');
   const [selectedCategory, setSelectedCategory] = useState<string>('');
+  const [selectedTag, setSelectedTag] = useState<string>('');
+  const [selectedSourceId, setSelectedSourceId] = useState<string>('');
   const [selectedStatus, setSelectedStatus] = useState<string>('');
   const [starredOnly, setStarredOnly] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
@@ -377,53 +400,84 @@ export default function App() {
   const [previewSource, setPreviewSource] = useState<SourceItem | null>(null);
   const [previewSourceLoading, setPreviewSourceLoading] = useState<boolean>(false);
   const [previewSourceImgIdx, setPreviewSourceImgIdx] = useState<number>(0);
+  const [purgingSource, setPurgingSource] = useState<boolean>(false);
 
-  // Load ONLY lightweight directory index + dashboard stats
-  const loadDirectorySummaries = async () => {
-    setLoading(true);
-    try {
-      const itemTypeFilter =
-        activeTab === 'question' || activeTab === 'knowledge' ? activeTab : undefined;
-      const effectiveStatus =
-        activeTab === 'knowledge' ? undefined : selectedStatus || undefined;
+  const currentItemTypeFilter =
+    activeTab === 'question' || activeTab === 'knowledge' ? activeTab : undefined;
 
-      const [st, summaries] = await Promise.all([
-        fetchStats(),
-        fetchQuestionSummaries({
-          company: selectedCompany || undefined,
-          category: selectedCategory || undefined,
-          item_type: itemTypeFilter,
-          status: effectiveStatus,
-          starred_only: starredOnly,
-          search: searchQuery || undefined,
-          sort_by: sortBy,
-        }),
-      ]);
-      setStats(st);
-      setQuestionSummaries(summaries);
-      setVisibleQuestionsCount(QUESTION_PAGE_CHUNK);
+  const refreshStatsOnly = useCallback(async () => {
+    const st = await fetchStats({
+      item_type: currentItemTypeFilter,
+      company: selectedCompany || undefined,
+      category: selectedCategory || undefined,
+    });
+    setStats(st);
+  }, [currentItemTypeFilter, selectedCompany, selectedCategory]);
 
-      if (summaries.length > 0) {
-        setSelectedQuestionId((prev) =>
-          prev && summaries.some((q) => q.id === prev) ? prev : summaries[0].id
-        );
-      } else {
-        setSelectedQuestionId(null);
-        setSelectedQuestion(null);
+  const loadDirectorySummaries = useCallback(
+    async (preserveSelection = true) => {
+      setLoading(true);
+      try {
+        const effectiveStatus =
+          activeTab === 'knowledge' ? undefined : selectedStatus || undefined;
+
+        const [st, summaries] = await Promise.all([
+          fetchStats({
+            item_type: currentItemTypeFilter,
+            company: selectedCompany || undefined,
+            category: selectedCategory || undefined,
+          }),
+          fetchQuestionSummaries({
+            company: selectedCompany || undefined,
+            category: selectedCategory || undefined,
+            tag: selectedTag || undefined,
+            item_type: currentItemTypeFilter,
+            status: effectiveStatus,
+            starred_only: starredOnly,
+            search: searchQuery || undefined,
+            source_aweme_id: selectedSourceId || undefined,
+            sort_by: sortBy,
+          }),
+        ]);
+        setStats(st);
+        setQuestionSummaries(summaries);
+        if (!preserveSelection) {
+          setVisibleQuestionsCount(QUESTION_PAGE_CHUNK);
+        }
+
+        if (summaries.length > 0) {
+          setSelectedQuestionId((prev) =>
+            prev && summaries.some((q) => q.id === prev) ? prev : summaries[0].id
+          );
+        } else {
+          setSelectedQuestionId(null);
+          setSelectedQuestion(null);
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setLoading(false);
       }
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    },
+    [
+      activeTab,
+      currentItemTypeFilter,
+      selectedCompany,
+      selectedCategory,
+      selectedTag,
+      selectedSourceId,
+      selectedStatus,
+      starredOnly,
+      searchQuery,
+      sortBy,
+    ]
+  );
 
-  // Load ONLY lightweight source cards
-  const loadSourcesList = async () => {
+  const loadSourcesList = useCallback(async () => {
     setLoading(true);
     try {
       const [st, list] = await Promise.all([
-        fetchStats(),
+        fetchStats({ item_type: currentItemTypeFilter }),
         fetchSourceSummaries(sourceStatusFilter || undefined),
       ]);
       setStats(st);
@@ -434,21 +488,24 @@ export default function App() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentItemTypeFilter, sourceStatusFilter]);
 
   useEffect(() => {
     if (activeTab === 'sources') {
       loadSourcesList();
       return;
     }
+    setVisibleQuestionsCount(QUESTION_PAGE_CHUNK);
     const timer = setTimeout(() => {
-      loadDirectorySummaries();
-    }, 80);
+      loadDirectorySummaries(false);
+    }, 70);
     return () => clearTimeout(timer);
   }, [
     activeTab,
     selectedCompany,
     selectedCategory,
+    selectedTag,
+    selectedSourceId,
     selectedStatus,
     starredOnly,
     searchQuery,
@@ -461,7 +518,30 @@ export default function App() {
     }
   }, [sourceStatusFilter]);
 
-  // On-Demand Single-Item Detail Loader: runs ONLY for the one selected item!
+  // Auto silent refresh when user returns from Agent terminal/GUI to Browser window!
+  useEffect(() => {
+    const onWindowFocus = () => {
+      if (editingAnswer) return;
+      if (selectedQuestionId) {
+        detailCacheRef.current.delete(selectedQuestionId);
+        fetchQuestionDetail(selectedQuestionId)
+          .then((detail) => {
+            detailCacheRef.current.set(detail.id, detail);
+            setSelectedQuestion(detail);
+          })
+          .catch(() => {});
+      }
+      if (activeTab === 'sources') {
+        loadSourcesList();
+      } else {
+        loadDirectorySummaries(true);
+      }
+    };
+    window.addEventListener('focus', onWindowFocus);
+    return () => window.removeEventListener('focus', onWindowFocus);
+  }, [activeTab, selectedQuestionId, editingAnswer, loadDirectorySummaries, loadSourcesList]);
+
+  // On-Demand Single-Item Detail Loader
   useEffect(() => {
     if (!selectedQuestionId) {
       setSelectedQuestion(null);
@@ -513,6 +593,144 @@ export default function App() {
     }
   }, [selectedQuestion?.id, selectedQuestion?.source_media_files?.length]);
 
+  // Random Question Picker (随机一题)
+  const handlePickRandomQuestion = useCallback(() => {
+    if (questionSummaries.length === 0) return;
+    const pool =
+      questionSummaries.length > 1
+        ? questionSummaries.filter((q) => q.id !== selectedQuestionId)
+        : questionSummaries;
+    const chosenIdxInAll = questionSummaries.findIndex(
+      (q) => q.id === pool[Math.floor(Math.random() * pool.length)].id
+    );
+    if (chosenIdxInAll < 0) return;
+    const chosen = questionSummaries[chosenIdxInAll];
+
+    // Ensure chosen item is within visible progressive slice so we can scroll to it
+    if (chosenIdxInAll >= visibleQuestionsCount) {
+      setVisibleQuestionsCount(
+        Math.min(
+          questionSummaries.length,
+          Math.ceil((chosenIdxInAll + 1) / QUESTION_PAGE_CHUNK) * QUESTION_PAGE_CHUNK
+        )
+      );
+    }
+    setSelectedQuestionId(chosen.id);
+    if (blindMode) {
+      setRevealedIds((prev) => {
+        const next = new Set(prev);
+        next.delete(chosen.id);
+        return next;
+      });
+    }
+    setTimeout(() => {
+      const el = leftListScrollRef.current?.querySelector(
+        `[data-qid="${chosen.id}"]`
+      );
+      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 50);
+  }, [questionSummaries, selectedQuestionId, visibleQuestionsCount, blindMode]);
+
+  const toggleRevealCurrent = useCallback(() => {
+    if (!selectedQuestionId) return;
+    setRevealedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(selectedQuestionId)) {
+        next.delete(selectedQuestionId);
+      } else {
+        next.add(selectedQuestionId);
+      }
+      return next;
+    });
+  }, [selectedQuestionId]);
+
+  // Global Keyboard Shortcuts (Esc / J / K / R / Space)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        if (lightboxUrl) {
+          setLightboxUrl(null);
+          return;
+        }
+        if (previewSource) {
+          setPreviewSource(null);
+          return;
+        }
+        if (showAddUrlModal) {
+          setShowAddUrlModal(false);
+          return;
+        }
+      }
+
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (activeTab === 'sources' || lightboxUrl || previewSource || showAddUrlModal) {
+        return;
+      }
+
+      if (e.key === ' ' && blindMode && selectedQuestion?.item_type === 'question') {
+        e.preventDefault();
+        toggleRevealCurrent();
+      } else if (e.key === 'r' || e.key === 'R') {
+        if (!e.ctrlKey && !e.metaKey) {
+          e.preventDefault();
+          handlePickRandomQuestion();
+        }
+      } else if (e.key === 'j' || e.key === 'J') {
+        e.preventDefault();
+        const idx = questionSummaries.findIndex((q) => q.id === selectedQuestionId);
+        if (idx >= 0 && idx + 1 < questionSummaries.length) {
+          const nextId = questionSummaries[idx + 1].id;
+          if (idx + 1 >= visibleQuestionsCount) {
+            setVisibleQuestionsCount((v) =>
+              Math.min(v + QUESTION_PAGE_CHUNK, questionSummaries.length)
+            );
+          }
+          setSelectedQuestionId(nextId);
+          setTimeout(() => {
+            leftListScrollRef.current
+              ?.querySelector(`[data-qid="${nextId}"]`)
+              ?.scrollIntoView({ block: 'nearest' });
+          }, 30);
+        }
+      } else if (e.key === 'k' || e.key === 'K') {
+        e.preventDefault();
+        const idx = questionSummaries.findIndex((q) => q.id === selectedQuestionId);
+        if (idx > 0) {
+          const prevId = questionSummaries[idx - 1].id;
+          setSelectedQuestionId(prevId);
+          setTimeout(() => {
+            leftListScrollRef.current
+              ?.querySelector(`[data-qid="${prevId}"]`)
+              ?.scrollIntoView({ block: 'nearest' });
+          }, 30);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [
+    activeTab,
+    blindMode,
+    selectedQuestion,
+    selectedQuestionId,
+    questionSummaries,
+    visibleQuestionsCount,
+    lightboxUrl,
+    previewSource,
+    showAddUrlModal,
+    handlePickRandomQuestion,
+    toggleRevealCurrent,
+  ]);
+
   // Progressive scroll handler for Left Question List
   const handleQuestionListScroll = (e: React.UIEvent<HTMLDivElement>) => {
     const el = e.currentTarget;
@@ -526,7 +744,7 @@ export default function App() {
     }
   };
 
-  // Progressive scroll handler + sentinel observer for Sources Grid
+  // Progressive scroll observer for Sources Grid
   const sourcesScrollRef = useRef<HTMLDivElement | null>(null);
   const sourcesSentinelRef = useRef<HTMLDivElement | null>(null);
 
@@ -576,6 +794,39 @@ export default function App() {
     }
   };
 
+  const handlePurgeSource = async (src: SourceItem) => {
+    const qCnt = src.questions?.length || 0;
+    if (
+      !window.confirm(
+        `确定要清空源作品 ${src.aweme_id} 下提取的 ${qCnt} 条记录，并将其状态重置为「待提取」以便重新分析吗？（已共创答案的真题与星标题会自动受保护保留）`
+      )
+    ) {
+      return;
+    }
+    setPurgingSource(true);
+    try {
+      const res = await purgeSourceQuestions(src.aweme_id, {
+        reset_pending: true,
+        force: false,
+      });
+      detailCacheRef.current.clear();
+      const refreshed = await fetchSourceDetail(src.aweme_id);
+      setPreviewSource(refreshed);
+      loadSourcesList();
+      alert(
+        `已清理 ${res.deleted_count} 条记录` +
+          (res.protected_ids.length
+            ? `（已保护保留 ${res.protected_ids.length} 条已共创/星标题）`
+            : '') +
+          '，作品已重置为待提取状态！'
+      );
+    } catch (err: any) {
+      alert(err?.message || '清理失败');
+    } finally {
+      setPurgingSource(false);
+    }
+  };
+
   const copyText = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
     setCopiedId(key);
@@ -589,6 +840,16 @@ export default function App() {
     return `我们来一起分析讨论题库里的 #${q.id} 题（${meta}：「${q.question_text}」）。请先读取题目与原帖图集/参考上下文，帮我拆解面试官的核心考察点与原帖参考的优缺点，带我一起探讨思路，等我们讨论定稿后再存入数据库！`;
   };
 
+  const buildReanalyzeKnowledgePrompt = (q: Question) => {
+    return `请帮我重新深度分析并重做 #${q.id} 号面试知识点（来源作品 ID: ${
+      q.source_aweme_id || '无'
+    }，当前标题：「${
+      q.question_text
+    }」）。请完整读取原视频画面抽帧与语音字幕（或全部原图与长文），把里面的核心机制、对比细节、代码示例更深入透彻地结构化整理出来，并原地覆盖更新到 #${
+      q.id
+    }（可使用 overwrite_question_id: ${q.id} 或 iskill answer save ${q.id}）！`;
+  };
+
   const syncUpdatedQuestionState = (updated: Question) => {
     detailCacheRef.current.set(updated.id, updated);
     if (selectedQuestionId === updated.id) {
@@ -599,6 +860,8 @@ export default function App() {
         item.id === updated.id
           ? {
               ...item,
+              item_type: updated.item_type,
+              question_text: updated.question_text,
               status: updated.status,
               is_starred: updated.is_starred,
               has_my_answer: Boolean(updated.my_answer),
@@ -608,7 +871,7 @@ export default function App() {
           : item
       )
     );
-    fetchStats().then(setStats).catch(() => {});
+    refreshStatsOnly().catch(() => {});
   };
 
   const handleToggleStarSummary = async (
@@ -624,6 +887,38 @@ export default function App() {
   const handleStatusChange = async (q: Question, status: QuestionStatus) => {
     const updated = await patchQuestion(q.id, { status });
     syncUpdatedQuestionState(updated);
+  };
+
+  const handleConvertItemType = async (q: Question) => {
+    const targetType = q.item_type === 'knowledge' ? 'question' : 'knowledge';
+    const msg =
+      targetType === 'question'
+        ? `确定将 #${q.id} 从「面试知识点」转为「面试真题」吗？（原结构化正文将自动移入折叠参考区并重置为待共创讨论状态）`
+        : `确定将 #${q.id} 从「面试真题」转为「面试知识点」吗？`;
+    if (!window.confirm(msg)) return;
+
+    const updated = await patchQuestion(q.id, {
+      item_type: targetType,
+      demote_answer_to_reference: targetType === 'question',
+      clear_answer: targetType === 'question',
+      status: targetType === 'knowledge' ? 'done' : 'todo',
+    });
+    detailCacheRef.current.set(updated.id, updated);
+    loadDirectorySummaries(true);
+  };
+
+  const handleDeleteCurrentQuestion = async (q: Question) => {
+    if (!window.confirm(`确定要删除 #${q.id}「${q.question_text.slice(0, 40)}」吗？`)) {
+      return;
+    }
+    await deleteQuestionById(q.id);
+    detailCacheRef.current.delete(q.id);
+    setQuestionSummaries((prev) => {
+      const remaining = prev.filter((item) => item.id !== q.id);
+      setSelectedQuestionId(remaining.length > 0 ? remaining[0].id : null);
+      return remaining;
+    });
+    refreshStatsOnly().catch(() => {});
   };
 
   const handleStartEditAnswer = (q: Question) => {
@@ -673,7 +968,7 @@ export default function App() {
         awemeId: res.source.aweme_id,
       });
       setNewSourceUrl('');
-      fetchStats().then(setStats).catch(() => {});
+      refreshStatsOnly().catch(() => {});
       if (activeTab === 'sources') loadSourcesList();
     } catch (err: any) {
       setAddSourceFeedback({
@@ -683,6 +978,16 @@ export default function App() {
     } finally {
       setAddingSource(false);
     }
+  };
+
+  const resetAllFilters = () => {
+    setSelectedCompany('');
+    setSelectedCategory('');
+    setSelectedTag('');
+    setSelectedSourceId('');
+    setSelectedStatus('');
+    setStarredOnly(false);
+    setSearchQuery('');
   };
 
   const mediaFiles = selectedQuestion?.source_media_files || [];
@@ -702,9 +1007,26 @@ export default function App() {
   const knowledgeBody =
     selectedQuestion?.my_answer || selectedQuestion?.author_reference || '';
 
+  const isCurrentRevealed = selectedQuestion
+    ? !blindMode || revealedIds.has(selectedQuestion.id)
+    : true;
+
   const hasActiveFilter = Boolean(
-    selectedCompany || selectedCategory || selectedStatus || starredOnly || searchQuery
+    selectedCompany ||
+      selectedCategory ||
+      selectedTag ||
+      selectedSourceId ||
+      selectedStatus ||
+      starredOnly ||
+      searchQuery
   );
+
+  const tabTotalCount =
+    activeTab === 'question'
+      ? examTotal
+      : activeTab === 'knowledge'
+      ? knowledgeTotal
+      : stats?.questions.total ?? 0;
 
   return (
     <div className="h-screen overflow-hidden flex flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
@@ -893,7 +1215,7 @@ export default function App() {
                 if (activeTab === 'sources') {
                   loadSourcesList();
                 } else {
-                  loadDirectorySummaries();
+                  loadDirectorySummaries(true);
                 }
               }}
               className="p-1.5 rounded-lg bg-white hover:bg-slate-50 text-slate-600 border border-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-slate-300 dark:border-white/10 transition cursor-pointer"
@@ -1007,35 +1329,94 @@ export default function App() {
                 )}
               </div>
 
-              {/* Collapsible Card 2: Capsule Filter Wall */}
+              {/* Collapsible Card 2: Dual-Mode Capsule Wall (Companies/Domains <-> High-Frequency Tags!) */}
               <div className="lg:col-span-8 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 shadow-xs overflow-hidden">
                 <div
                   onClick={() => setCollapseCapsules(!collapseCapsules)}
-                  className="px-3.5 py-2 flex items-center justify-between cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.02] select-none"
+                  className="px-3.5 py-1.5 flex items-center justify-between gap-2 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.02] select-none flex-wrap"
                 >
-                  <div className="flex items-center gap-2 text-xs font-medium text-slate-700 dark:text-slate-300">
-                    <Building2 className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" />
-                    <span>
-                      {activeTab === 'knowledge'
-                        ? '按技术领域胶囊快速筛选'
-                        : '按面试公司胶囊快速筛选'}
-                    </span>
-                    {(selectedCompany || selectedCategory) && (
-                      <span className="px-2 py-0.2 rounded-md text-[11px] bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                        已选: {[selectedCompany, selectedCategory].filter(Boolean).join(' / ')}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {/* Switcher between Primary (Company / Category) and High-Frequency Agent Tags */}
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-slate-100 dark:bg-slate-950/90 border border-slate-200 dark:border-white/10"
+                    >
+                      <button
+                        onClick={() => {
+                          setCapsuleMode('primary');
+                          setCollapseCapsules(false);
+                        }}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium transition cursor-pointer ${
+                          capsuleMode === 'primary'
+                            ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
+                            : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <Building2 className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                        <span>{activeTab === 'knowledge' ? '技术领域' : '面试公司'}</span>
+                      </button>
+                      <button
+                        onClick={() => {
+                          setCapsuleMode('tags');
+                          setCollapseCapsules(false);
+                        }}
+                        className={`flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium transition cursor-pointer ${
+                          capsuleMode === 'tags'
+                            ? 'bg-white text-slate-900 shadow-2xs dark:bg-slate-800 dark:text-white'
+                            : 'text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200'
+                        }`}
+                      >
+                        <Flame className="w-3 h-3 text-orange-500 dark:text-orange-400" />
+                        <span>高频考点词条 ({stats?.hot_tags?.length ?? 0})</span>
+                      </button>
+                    </div>
+
+                    {/* Active Filter Chips */}
+                    {selectedCompany && (
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedCompany('');
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30 hover:opacity-80"
+                      >
+                        公司: {selectedCompany}
+                        <X className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                    {selectedTag && (
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedTag('');
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-orange-50 text-orange-700 border border-orange-200 dark:bg-orange-500/20 dark:text-orange-300 dark:border-orange-500/30 hover:opacity-80"
+                      >
+                        <Hash className="w-2.5 h-2.5" />
+                        考点: {selectedTag}
+                        <X className="w-2.5 h-2.5" />
+                      </span>
+                    )}
+                    {selectedSourceId && (
+                      <span
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setSelectedSourceId('');
+                        }}
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-cyan-50 text-cyan-700 border border-cyan-200 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/30 hover:opacity-80"
+                      >
+                        仅看同帖套题 ({selectedSourceId.slice(-6)})
+                        <X className="w-2.5 h-2.5" />
                       </span>
                     )}
                   </div>
+
                   <div className="flex items-center gap-2">
                     {hasActiveFilter && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
-                          setSelectedCompany('');
-                          setSelectedCategory('');
-                          setSelectedStatus('');
-                          setStarredOnly(false);
-                          setSearchQuery('');
+                          resetAllFilters();
                         }}
                         className="flex items-center gap-1 text-[11px] text-indigo-600 dark:text-indigo-300 hover:underline cursor-pointer"
                       >
@@ -1055,7 +1436,46 @@ export default function App() {
 
                 {!collapseCapsules && (
                   <div className="px-3.5 pb-3 pt-1.5 border-t border-slate-100 dark:border-white/5">
-                    {activeTab === 'knowledge' ? (
+                    {capsuleMode === 'tags' ? (
+                      <div className="flex flex-wrap gap-1.5 max-h-16 overflow-y-auto pr-1">
+                        <button
+                          onClick={() => setSelectedTag('')}
+                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                            selectedTag === ''
+                              ? 'bg-orange-600 text-white border-orange-600 shadow-xs'
+                              : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 dark:bg-slate-800/70 dark:text-slate-300 dark:border-white/10 dark:hover:bg-slate-800'
+                          }`}
+                        >
+                          全部词条
+                        </button>
+                        {(stats?.hot_tags || []).map((tg, idx) => {
+                          const active = selectedTag === tg.name;
+                          const isTopHot = idx < 8;
+                          return (
+                            <button
+                              key={tg.name}
+                              onClick={() => setSelectedTag(active ? '' : tg.name)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                                active
+                                  ? 'ring-2 ring-orange-500 bg-orange-50 text-orange-800 border-orange-400 dark:bg-orange-500/25 dark:text-orange-200 dark:border-orange-400'
+                                  : isTopHot
+                                  ? 'bg-orange-50/70 text-orange-800 border-orange-200/80 hover:bg-orange-100/70 dark:bg-orange-500/10 dark:text-orange-300 dark:border-orange-500/25 dark:hover:bg-orange-500/20'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800/75 dark:text-slate-200 dark:border-white/10 dark:hover:bg-slate-800'
+                              }`}
+                            >
+                              <Hash className="w-3 h-3 opacity-65" />
+                              <span>{tg.name}</span>
+                              <span className="opacity-70 font-normal">({tg.count})</span>
+                            </button>
+                          );
+                        })}
+                        {(stats?.hot_tags || []).length === 0 && (
+                          <span className="text-xs text-slate-400 py-1">
+                            当前筛选范围内暂无出现 2 次以上的高频词条
+                          </span>
+                        )}
+                      </div>
+                    ) : activeTab === 'knowledge' ? (
                       <div className="flex flex-wrap gap-1.5 max-h-16 overflow-y-auto pr-1">
                         <button
                           onClick={() => setSelectedCategory('')}
@@ -1079,7 +1499,8 @@ export default function App() {
                                   : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100 dark:bg-slate-800/75 dark:text-slate-200 dark:border-white/10 dark:hover:bg-slate-800'
                               }`}
                             >
-                              {cat.name}
+                              {cat.name}{' '}
+                              <span className="opacity-70 font-normal">({cat.count})</span>
                             </button>
                           );
                         })}
@@ -1094,7 +1515,7 @@ export default function App() {
                               : 'bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200/70 dark:bg-slate-800/70 dark:text-slate-300 dark:border-white/10 dark:hover:bg-slate-800'
                           }`}
                         >
-                          全部公司 ({stats?.questions.total ?? 0})
+                          全部公司 ({tabTotalCount})
                         </button>
                         {(stats?.companies || []).map((c) => {
                           const active = selectedCompany === c.name;
@@ -1120,7 +1541,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* Collapsible Card 3: Search & Toolbar */}
+            {/* Collapsible Card 3: Search, Random Pick, Blind Recall Mode & Sort Toolbar */}
             <div className="rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 shadow-xs overflow-hidden">
               {collapseToolbar ? (
                 <div
@@ -1129,10 +1550,10 @@ export default function App() {
                 >
                   <div className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
                     <Search className="w-3.5 h-3.5 text-slate-400" />
-                    <span>搜索与排序工具栏（已折叠）</span>
-                    {searchQuery && (
-                      <span className="px-2 py-0.2 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300">
-                        关键词: {searchQuery}
+                    <span>搜索、二刷盲测与随机抽题工具栏（已折叠）</span>
+                    {blindMode && (
+                      <span className="px-2 py-0.2 rounded bg-purple-50 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300">
+                        盲测开启中
                       </span>
                     )}
                   </div>
@@ -1141,7 +1562,7 @@ export default function App() {
               ) : (
                 <div className="px-3.5 py-2 flex flex-wrap items-center justify-between gap-2.5">
                   <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[260px]">
-                    <div className="relative flex-1 max-w-md min-w-[200px]">
+                    <div className="relative flex-1 max-w-sm min-w-[190px]">
                       <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                       <input
                         type="text"
@@ -1150,7 +1571,7 @@ export default function App() {
                         placeholder={
                           activeTab === 'knowledge'
                             ? '搜索知识点标题、概念或正文关键词...'
-                            : '搜索面试题干、考点标签（如 MCP / Agent Loop / Redis / MVCC）...'
+                            : '搜索面试题干、考点标签（如 MCP / RAG / MVCC）...'
                         }
                         className="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-50 dark:bg-slate-950/90 border border-slate-200 dark:border-white/10 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:border-indigo-500"
                       />
@@ -1181,13 +1602,44 @@ export default function App() {
                         ))}
                       </select>
                     </div>
+
+                    {/* Random Pick Button (随机一题) */}
+                    <button
+                      onClick={handlePickRandomQuestion}
+                      disabled={questionSummaries.length === 0}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/15 dark:hover:bg-indigo-500/25 dark:text-indigo-300 dark:border-indigo-500/30 disabled:opacity-40 transition cursor-pointer"
+                      title="在当前筛选结果中随机抽取一道题（快捷键 R）"
+                    >
+                      <Shuffle className="w-3.5 h-3.5" />
+                      <span>随机一题</span>
+                    </button>
+
+                    {/* Blind Recall Mode Switch (二刷盲测) */}
+                    {activeTab !== 'knowledge' && (
+                      <button
+                        onClick={() => setBlindMode(!blindMode)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+                          blindMode
+                            ? 'bg-purple-600 text-white border-purple-600 shadow-xs'
+                            : 'bg-slate-50 text-slate-600 border-slate-200 hover:text-slate-900 dark:bg-slate-950/80 dark:text-slate-300 dark:border-white/10 dark:hover:bg-slate-800'
+                        }`}
+                        title="开启后默认遮罩隐藏已攻克真题的答案与原帖参考，先默背再按空格键揭晓自评"
+                      >
+                        {blindMode ? (
+                          <EyeOff className="w-3.5 h-3.5" />
+                        ) : (
+                          <Eye className="w-3.5 h-3.5" />
+                        )}
+                        <span>二刷盲测{blindMode ? ': 开启' : ''}</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
                     {activeTab !== 'knowledge' && (
                       <div className="flex items-center gap-0.5 bg-slate-100 dark:bg-slate-950/80 p-0.5 rounded-lg border border-slate-200 dark:border-white/10">
                         {[
-                          { key: '', label: '全部状态', icon: null },
+                          { key: '', label: '全部', icon: null },
                           { key: 'todo', label: '待讨论', icon: Clock },
                           { key: 'discussing', label: '讨论中', icon: MessageSquare },
                           { key: 'done', label: '已攻克', icon: CheckCircle2 },
@@ -1199,7 +1651,7 @@ export default function App() {
                             <button
                               key={tab.key}
                               onClick={() => setSelectedStatus(tab.key)}
-                              className={`flex items-center gap-1 px-2.5 py-1 rounded-md text-xs transition cursor-pointer ${
+                              className={`flex items-center gap-1 px-2 py-1 rounded-md text-xs transition cursor-pointer ${
                                 active
                                   ? 'bg-white text-slate-900 shadow-2xs font-medium dark:bg-slate-800 dark:text-white'
                                   : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-200'
@@ -1246,7 +1698,7 @@ export default function App() {
                     <button
                       onClick={() => setCollapseToolbar(true)}
                       className="p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      title="折叠此搜索工具条"
+                      title="折叠此工具条"
                     >
                       <ChevronUp className="w-3.5 h-3.5" />
                     </button>
@@ -1274,10 +1726,13 @@ export default function App() {
                   </strong>{' '}
                   {activeTab === 'knowledge' ? '篇知识点' : '条目录'}
                 </span>
-                <span className="text-[11px] text-slate-400">点击单条按需加载</span>
+                <span className="text-[11px] text-slate-400" title="支持 J/K 上下切题，R 随机一题">
+                  J/K 切题 · R 随机
+                </span>
               </div>
 
               <div
+                ref={leftListScrollRef}
                 onScroll={handleQuestionListScroll}
                 className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5"
               >
@@ -1294,6 +1749,7 @@ export default function App() {
                       return (
                         <div
                           key={q.id}
+                          data-qid={q.id}
                           onClick={() => setSelectedQuestionId(q.id)}
                           className={`p-3 transition cursor-pointer relative ${
                             active
@@ -1354,7 +1810,15 @@ export default function App() {
                               {q.knowledge_tags.slice(0, 2).map((tag) => (
                                 <span
                                   key={tag}
-                                  className="px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400 truncate max-w-[88px]"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setSelectedTag((prev) => (prev === tag ? '' : tag));
+                                  }}
+                                  className={`px-1.5 py-0.2 rounded truncate max-w-[92px] hover:underline ${
+                                    selectedTag === tag
+                                      ? 'bg-orange-100 text-orange-800 dark:bg-orange-500/25 dark:text-orange-200 font-medium'
+                                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400'
+                                  }`}
                                 >
                                   {tag}
                                 </span>
@@ -1380,7 +1844,13 @@ export default function App() {
                                   )}
                                   <span className="inline-flex items-center gap-1">
                                     <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
-                                    <span>{q.has_my_answer ? '已共创' : '待讨论'}</span>
+                                    <span>
+                                      {q.status === 'review'
+                                        ? '待二刷'
+                                        : q.has_my_answer
+                                        ? '已共创'
+                                        : '待讨论'}
+                                    </span>
                                   </span>
                                 </>
                               )}
@@ -1418,7 +1888,7 @@ export default function App() {
               </div>
             </div>
 
-            {/* ------ PANE 2: CENTER SINGLE-ITEM DETAIL CARD (On-Demand Loaded) ------ */}
+            {/* ------ PANE 2: CENTER SINGLE-ITEM DETAIL CARD ------ */}
             <div
               style={{ flex: `${paneWidths[1]} 1 0%` }}
               className="max-lg:!flex-none max-lg:w-full min-w-0 h-full min-h-0 rounded-2xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 shadow-xs overflow-hidden flex flex-col"
@@ -1435,8 +1905,8 @@ export default function App() {
               ) : (
                 <>
                   {/* Fixed Top Meta Header inside Center Card */}
-                  <div className="shrink-0 px-5 py-3 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-900/95 flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2 flex-wrap">
+                  <div className="shrink-0 px-4 py-2.5 border-b border-slate-200/80 dark:border-white/10 bg-slate-50/60 dark:bg-slate-900/95 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       <span className="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 border border-indigo-200 dark:bg-indigo-500/20 dark:text-indigo-300 dark:border-indigo-500/30 font-mono text-xs font-bold">
                         #{selectedQuestion.id}
                       </span>
@@ -1475,7 +1945,32 @@ export default function App() {
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {!isKnowledgeCard && selectedQuestion.source_aweme_id && (
+                        <button
+                          onClick={() =>
+                            setSelectedSourceId((prev) =>
+                              prev === selectedQuestion.source_aweme_id
+                                ? ''
+                                : selectedQuestion.source_aweme_id || ''
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] border transition cursor-pointer ${
+                            selectedSourceId === selectedQuestion.source_aweme_id
+                              ? 'bg-cyan-600 text-white border-cyan-600'
+                              : 'bg-white hover:bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-300 dark:border-white/10'
+                          }`}
+                          title="在左侧仅筛选出同一篇面经/视频拆出的整套题目"
+                        >
+                          <Layers className="w-3 h-3" />
+                          <span>
+                            {selectedSourceId === selectedQuestion.source_aweme_id
+                              ? '退出同帖套题'
+                              : '同帖套题'}
+                          </span>
+                        </button>
+                      )}
+
                       {!isKnowledgeCard && (
                         <select
                           value={selectedQuestion.status}
@@ -1485,7 +1980,7 @@ export default function App() {
                               e.target.value as QuestionStatus
                             )
                           }
-                          className={`px-2.5 py-1 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer ${
+                          className={`px-2 py-1 rounded-lg text-xs font-medium border focus:outline-none cursor-pointer ${
                             STATUS_META[selectedQuestion.status].badge
                           }`}
                         >
@@ -1515,6 +2010,27 @@ export default function App() {
                           </option>
                         </select>
                       )}
+
+                      <button
+                        onClick={() => handleConvertItemType(selectedQuestion)}
+                        className="p-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-500 hover:text-indigo-600 border border-slate-200 dark:bg-slate-800/80 dark:hover:bg-slate-800 dark:text-slate-400 dark:hover:text-indigo-300 dark:border-white/10 cursor-pointer"
+                        title={
+                          isKnowledgeCard
+                            ? '纠错：将此条目转为「面试真题」'
+                            : '纠错：将此条目转为「面试知识点」'
+                        }
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                      </button>
+
+                      <button
+                        onClick={() => handleDeleteCurrentQuestion(selectedQuestion)}
+                        className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-400 hover:text-rose-600 border border-slate-200 dark:bg-slate-800/80 dark:hover:bg-rose-500/15 dark:hover:text-rose-300 dark:border-white/10 cursor-pointer"
+                        title="删除此条目"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+
                       <button
                         onClick={() =>
                           handleToggleStarSummary(
@@ -1526,7 +2042,7 @@ export default function App() {
                         title="加入重点星标"
                       >
                         <Star
-                          className={`w-4 h-4 ${
+                          className={`w-3.5 h-3.5 ${
                             selectedQuestion.is_starred
                               ? 'fill-amber-400 text-amber-500'
                               : 'text-slate-400'
@@ -1566,38 +2082,73 @@ export default function App() {
 
                       {selectedQuestion.knowledge_tags.length > 0 && (
                         <div className="flex flex-wrap gap-1.5 mt-2.5">
-                          {selectedQuestion.knowledge_tags.map((tag) => (
-                            <span
-                              key={tag}
-                              onClick={() => setSearchQuery(tag)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs bg-slate-100 text-slate-700 border border-slate-200/80 hover:border-indigo-400 dark:bg-slate-800/90 dark:text-slate-300 dark:border-white/5 dark:hover:border-indigo-500/40 cursor-pointer"
-                            >
-                              <Tag className="w-3 h-3 text-indigo-500 dark:text-indigo-400" />
-                              {tag}
-                            </span>
-                          ))}
+                          {selectedQuestion.knowledge_tags.map((tag) => {
+                            const tagActive = selectedTag === tag;
+                            return (
+                              <span
+                                key={tag}
+                                onClick={() =>
+                                  setSelectedTag((prev) => (prev === tag ? '' : tag))
+                                }
+                                title="点击筛选包含此考点词条的全部题目"
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs border transition cursor-pointer ${
+                                  tagActive
+                                    ? 'bg-orange-50 text-orange-800 border-orange-300 dark:bg-orange-500/20 dark:text-orange-200 dark:border-orange-400 font-medium'
+                                    : 'bg-slate-100 text-slate-700 border-slate-200/80 hover:border-orange-400 dark:bg-slate-800/90 dark:text-slate-300 dark:border-white/5 dark:hover:border-orange-500/40'
+                                }`}
+                              >
+                                <Tag className="w-3 h-3 text-orange-500 dark:text-orange-400" />
+                                {tag}
+                              </span>
+                            );
+                          })}
                         </div>
                       )}
                     </div>
 
                     {isKnowledgeCard ? (
+                      /* ====== BRANCH A: STRUCTURED KNOWLEDGE DIRECT READER ====== */
                       <div className="rounded-xl border border-violet-200 dark:border-violet-500/25 bg-slate-50/60 dark:bg-slate-950/70 p-4">
-                        <div className="flex items-center justify-between mb-3 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+                        <div className="flex items-center justify-between gap-2 flex-wrap mb-3 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
                           <div className="flex items-center gap-2">
                             <BookOpen className="w-4 h-4 text-violet-600 dark:text-violet-400" />
                             <span className="text-sm font-semibold text-slate-900 dark:text-white">
                               结构化知识笔记（多模态完整提炼）
                             </span>
                           </div>
-                          {!editingAnswer && (
+                          <div className="flex items-center gap-1.5">
                             <button
-                              onClick={() => handleStartEditAnswer(selectedQuestion)}
-                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-white/10 transition cursor-pointer"
+                              onClick={() =>
+                                copyText(
+                                  `reanalyze-${selectedQuestion.id}`,
+                                  buildReanalyzeKnowledgePrompt(selectedQuestion)
+                                )
+                              }
+                              className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-violet-50 hover:bg-violet-100 text-violet-700 border border-violet-200 dark:bg-violet-500/15 dark:hover:bg-violet-500/25 dark:text-violet-300 dark:border-violet-500/30 transition cursor-pointer"
+                              title="复制指令让 Agent 重新深度观看原视频/图文并原地覆盖更新此知识点笔记"
                             >
-                              <Edit3 className="w-3.5 h-3.5" />
-                              编辑补充笔记
+                              {copiedId === `reanalyze-${selectedQuestion.id}` ? (
+                                <>
+                                  <Check className="w-3.5 h-3.5" />
+                                  已复制重做指令
+                                </>
+                              ) : (
+                                <>
+                                  <RefreshCw className="w-3 h-3" />
+                                  复制重做分析指令
+                                </>
+                              )}
                             </button>
-                          )}
+                            {!editingAnswer && (
+                              <button
+                                onClick={() => handleStartEditAnswer(selectedQuestion)}
+                                className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-white/10 transition cursor-pointer"
+                              >
+                                <Edit3 className="w-3.5 h-3.5" />
+                                编辑笔记
+                              </button>
+                            )}
+                          </div>
                         </div>
 
                         {editingAnswer ? (
@@ -1633,6 +2184,7 @@ export default function App() {
                         )}
                       </div>
                     ) : (
+                      /* ====== BRANCH B: EXAM QUESTION CO-CREATION + BLIND RECALL ====== */
                       <>
                         <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-500/25 bg-slate-50/70 dark:bg-slate-950/65 p-4">
                           <div className="flex items-center justify-between gap-2 flex-wrap mb-3">
@@ -1643,6 +2195,24 @@ export default function App() {
                               </span>
                             </div>
                             <div className="flex items-center gap-2">
+                              {blindMode && selectedQuestion.my_answer && (
+                                <button
+                                  onClick={toggleRevealCurrent}
+                                  className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-purple-50 text-purple-700 border border-purple-200 dark:bg-purple-500/15 dark:text-purple-300 dark:border-purple-500/30 cursor-pointer"
+                                >
+                                  {isCurrentRevealed ? (
+                                    <>
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                      重新遮住
+                                    </>
+                                  ) : (
+                                    <>
+                                      <Eye className="w-3.5 h-3.5" />
+                                      揭晓答案
+                                    </>
+                                  )}
+                                </button>
+                              )}
                               <button
                                 onClick={() =>
                                   copyText(
@@ -1664,7 +2234,7 @@ export default function App() {
                                   </>
                                 )}
                               </button>
-                              {!editingAnswer && (
+                              {!editingAnswer && isCurrentRevealed && (
                                 <button
                                   onClick={() => handleStartEditAnswer(selectedQuestion)}
                                   className="flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-white/10 transition cursor-pointer"
@@ -1686,7 +2256,7 @@ export default function App() {
                                   rows={8}
                                   value={draftAnswer}
                                   onChange={(e) => setDraftAnswer(e.target.value)}
-                                  placeholder="与 Agent 讨论后可直接由 Agent 通过 CLI 写入，也可在此手动编辑..."
+                                  placeholder="与 Agent 讨论后可直接由 Agent 通过 CLI 写入（切回网页自动刷新），也可在此手动编辑..."
                                   className="w-full rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 p-3 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:border-indigo-500 font-mono leading-relaxed"
                                 />
                               </div>
@@ -1718,8 +2288,77 @@ export default function App() {
                                 </button>
                               </div>
                             </div>
+                          ) : blindMode && !isCurrentRevealed ? (
+                            /* ------ BLIND RECALL SHIELD ------ */
+                            <div
+                              onClick={toggleRevealCurrent}
+                              className="rounded-xl border border-purple-300/80 dark:border-purple-500/35 bg-gradient-to-br from-purple-50/90 to-indigo-50/60 dark:from-purple-950/35 dark:to-slate-900/80 p-6 text-center cursor-pointer hover:border-purple-400 transition select-none"
+                            >
+                              <EyeOff className="w-7 h-7 text-purple-600 dark:text-purple-400 mx-auto mb-2.5" />
+                              <p className="text-sm font-semibold text-slate-900 dark:text-white">
+                                二刷盲测遮罩中 — 请先独立思考或口述作答框架
+                              </p>
+                              <p className="text-xs text-slate-600 dark:text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
+                                {selectedQuestion.my_answer
+                                  ? '本题已有你的共创答案。先在脑海中过完核心要点与边界追问，再点击此处或按空格键（Space）揭晓核对。'
+                                  : '本题尚未录入共创答案。先独立组织思路，点击揭晓原帖参考或复制讨论指令与 Agent 过招！'}
+                              </p>
+                              <div className="mt-4 flex items-center justify-center gap-2.5">
+                                <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-purple-600 text-white shadow-xs">
+                                  <Eye className="w-3.5 h-3.5" />
+                                  揭晓核对 (Space)
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handlePickRandomQuestion();
+                                  }}
+                                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 hover:bg-slate-50 cursor-pointer"
+                                >
+                                  <Shuffle className="w-3.5 h-3.5" />
+                                  换一道随机题 (R)
+                                </button>
+                              </div>
+                            </div>
                           ) : selectedQuestion.my_answer ? (
                             <div className="space-y-3">
+                              {/* Quick Self-Grading Bar in Blind Mode */}
+                              {blindMode && (
+                                <div className="rounded-lg bg-purple-50/90 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-500/25 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                                  <span className="text-xs font-medium text-purple-800 dark:text-purple-200">
+                                    盲测自评：刚才默背得怎么样？
+                                  </span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      onClick={() =>
+                                        handleStatusChange(selectedQuestion, 'done')
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white cursor-pointer"
+                                    >
+                                      <CheckCircle2 className="w-3 h-3" />
+                                      熟练掌握
+                                    </button>
+                                    <button
+                                      onClick={() =>
+                                        handleStatusChange(selectedQuestion, 'review')
+                                      }
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-amber-500 hover:bg-amber-400 text-slate-950 cursor-pointer"
+                                    >
+                                      <RotateCw className="w-3 h-3" />
+                                      卡壳待二刷
+                                    </button>
+                                    <button
+                                      onClick={handlePickRandomQuestion}
+                                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-medium bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-white/10 cursor-pointer"
+                                    >
+                                      <Shuffle className="w-3 h-3" />
+                                      随机下一题
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+
                               <div className="markdown-body text-sm">
                                 <ReactMarkdown remarkPlugins={[remarkGfm]}>
                                   {selectedQuestion.my_answer}
@@ -1744,45 +2383,48 @@ export default function App() {
                                 本真题处于「留白待共创」状态（Agent 提取时严禁代写答案）
                               </p>
                               <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto leading-relaxed">
-                                点击右上角「复制与 Agent 讨论指令」发给 Agent，一起结合右侧原帖图文拆解考察意图、推敲高分答法后再落库。
+                                先独立思考回答结构，再点击右上角「复制与 Agent 讨论指令」与 Agent 推敲高分答法，Agent 落库后切回此页面即可自动展示。
                               </p>
                             </div>
                           )}
                         </div>
 
-                        <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-slate-950/45 overflow-hidden">
-                          <button
-                            onClick={() => setShowAuthorRef(!showAuthorRef)}
-                            className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition cursor-pointer"
-                          >
-                            <div className="flex items-center gap-2">
-                              <FileText className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
-                              <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
-                                原帖作者回答摘录（仅作参考，未经校验）
-                              </span>
-                              {selectedQuestion.author_reference ? (
-                                <span className="text-[11px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
-                                  点击{showAuthorRef ? '收起' : '展开'}
+                        {/* Blogger Original Reference (Hidden while blind shield is unrevealed) */}
+                        {(!blindMode || isCurrentRevealed) && (
+                          <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50/50 dark:bg-slate-950/45 overflow-hidden">
+                            <button
+                              onClick={() => setShowAuthorRef(!showAuthorRef)}
+                              className="w-full px-4 py-2.5 flex items-center justify-between text-left hover:bg-slate-100/70 dark:hover:bg-slate-800/40 transition cursor-pointer"
+                            >
+                              <div className="flex items-center gap-2">
+                                <FileText className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400" />
+                                <span className="text-xs font-medium text-slate-700 dark:text-slate-200">
+                                  原帖作者回答摘录（仅作参考，未经校验）
                                 </span>
-                              ) : (
-                                <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                                  原帖仅列出题目，未附解答
-                                </span>
-                              )}
-                            </div>
-                            <ChevronDown
-                              className={`w-4 h-4 text-slate-400 transition-transform ${
-                                showAuthorRef ? 'rotate-180' : ''
-                              }`}
-                            />
-                          </button>
-                          {showAuthorRef && (
-                            <div className="px-4 pb-3.5 pt-2 border-t border-slate-200/70 dark:border-white/5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
-                              {selectedQuestion.author_reference ||
-                                '原帖图片与正文中作者未提供该题的参考答案。'}
-                            </div>
-                          )}
-                        </div>
+                                {selectedQuestion.author_reference ? (
+                                  <span className="text-[11px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">
+                                    点击{showAuthorRef ? '收起' : '展开'}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                                    原帖仅列出题目，未附解答
+                                  </span>
+                                )}
+                              </div>
+                              <ChevronDown
+                                className={`w-4 h-4 text-slate-400 transition-transform ${
+                                  showAuthorRef ? 'rotate-180' : ''
+                                }`}
+                              />
+                            </button>
+                            {showAuthorRef && (
+                              <div className="px-4 pb-3.5 pt-2 border-t border-slate-200/70 dark:border-white/5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed whitespace-pre-wrap">
+                                {selectedQuestion.author_reference ||
+                                  '原帖图片与正文中作者未提供该题的参考答案。'}
+                              </div>
+                            )}
+                          </div>
+                        )}
                       </>
                     )}
                   </div>
@@ -1840,17 +2482,30 @@ export default function App() {
                       </span>
                     )}
                 </div>
-                {selectedQuestion?.source_url && (
-                  <a
-                    href={selectedQuestion.source_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="shrink-0 inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-300 dark:hover:text-indigo-200"
-                  >
-                    抖音原帖
-                    <ExternalLink className="w-3 h-3" />
-                  </a>
-                )}
+                <div className="flex items-center gap-2 shrink-0">
+                  {selectedQuestion?.source_aweme_id && (
+                    <button
+                      onClick={() =>
+                        handleOpenSourcePreview(selectedQuestion.source_aweme_id!)
+                      }
+                      className="text-[11px] text-slate-500 hover:text-indigo-600 dark:text-slate-400 dark:hover:text-indigo-300 cursor-pointer"
+                      title="管理该源作品（查看全部拆出题目或清空重提）"
+                    >
+                      源管理
+                    </button>
+                  )}
+                  {selectedQuestion?.source_url && (
+                    <a
+                      href={selectedQuestion.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-indigo-600 hover:text-indigo-500 dark:text-indigo-300 dark:hover:text-indigo-200"
+                    >
+                      抖音原帖
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                  )}
+                </div>
               </div>
 
               <div className="flex-1 min-h-0 overflow-y-auto p-3.5 flex flex-col gap-3">
@@ -1892,7 +2547,7 @@ export default function App() {
                           <button
                             onClick={() => setLightboxUrl(currentMediaUrl)}
                             className="absolute top-2.5 right-2.5 p-1.5 rounded-lg bg-black/60 hover:bg-black/80 text-white opacity-0 group-hover:opacity-100 transition cursor-pointer"
-                            title="全屏放大查看清晰原图"
+                            title="全屏放大查看清晰原图 (Esc 关闭)"
                           >
                             <Maximize2 className="w-4 h-4" />
                           </button>
@@ -2004,7 +2659,7 @@ export default function App() {
           </section>
         </main>
       ) : (
-        /* ====== TAB: SYNCED DOUYIN COLLECTION SOURCES ARCHIVE (Viewport Lazy Images + Progressive Scroll) ====== */
+        /* ====== TAB: SYNCED DOUYIN COLLECTION SOURCES ARCHIVE ====== */
         <main className="flex-1 min-h-0 max-w-[1920px] w-full mx-auto px-4 py-3 flex flex-col gap-3">
           <div className="shrink-0 rounded-xl bg-white dark:bg-slate-900/80 border border-slate-200/90 dark:border-white/10 p-3.5 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -2012,11 +2667,7 @@ export default function App() {
                 抖音收藏源本地永久归档库（共 {sourceSummaries.length} 条 · 可视范围渐进懒加载）
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                无水印图文、长文 Markdown 与原视频永久保存在{' '}
-                <code className="text-indigo-600 dark:text-indigo-300">
-                  data/raw/&lt;aweme_id&gt;/
-                </code>
-                ，图片随滚动进入视口时按需解码加载。
+                点击任意卡片可查看其拆出的所有题目、清空不准的题目并重置为待提取状态。
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -2246,7 +2897,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Source Item Modal Preview */}
+      {/* Source Item Modal Preview & Extracted Questions Management */}
       {previewSource && (
         <div
           onClick={() => setPreviewSource(null)}
@@ -2254,9 +2905,9 @@ export default function App() {
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-2xl max-w-4xl w-full max-h-[88vh] overflow-hidden flex flex-col shadow-2xl"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-2xl max-w-5xl w-full max-h-[88vh] overflow-hidden flex flex-col shadow-2xl"
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-white/10 flex items-center justify-between">
+            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-white/10 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-slate-900 dark:text-white">
                   @{previewSource.author_name}
@@ -2266,7 +2917,56 @@ export default function App() {
                   {previewSource.aweme_id}
                 </span>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
+                <button
+                  onClick={() =>
+                    copyText(
+                      `reextract-src-${previewSource.aweme_id}`,
+                      `请重新使用多模态精读抖音源作品 ${previewSource.aweme_id} 的全部媒体文件与正文：若是面试题单请重新准确拆题（可使用 replace_sources: ["${previewSource.aweme_id}"] 覆盖未答旧题），若是知识点视频/图文请深度结构化整理知识正文！`
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:border-indigo-500/30 cursor-pointer"
+                >
+                  {copiedId === `reextract-src-${previewSource.aweme_id}` ? (
+                    <>
+                      <Check className="w-3 h-3" />
+                      已复制重提指令
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3 h-3" />
+                      复制重提指令
+                    </>
+                  )}
+                </button>
+
+                {(previewSource.questions?.length || 0) > 0 && (
+                  <>
+                    <button
+                      onClick={() => {
+                        const firstType = previewSource.questions?.[0]?.item_type;
+                        resetAllFilters();
+                        setSelectedSourceId(previewSource.aweme_id);
+                        setActiveTab(firstType === 'knowledge' ? 'knowledge' : 'all');
+                        setPreviewSource(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      <Layers className="w-3 h-3" />
+                      在题库中查看 ({previewSource.questions?.length})
+                    </button>
+
+                    <button
+                      onClick={() => handlePurgeSource(previewSource)}
+                      disabled={purgingSource}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100 dark:bg-rose-500/15 dark:text-rose-300 dark:border-rose-500/30 cursor-pointer"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                      {purgingSource ? '清理中...' : '清空此源题目并重置'}
+                    </button>
+                  </>
+                )}
+
                 <a
                   href={previewSource.url}
                   target="_blank"
@@ -2283,21 +2983,22 @@ export default function App() {
                 </button>
               </div>
             </div>
-            <div className="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-2 gap-5">
-              <div className="bg-slate-950 rounded-xl border border-slate-200 dark:border-white/10 p-3 flex flex-col items-center justify-center min-h-[320px] relative">
+
+            <div className="p-5 overflow-y-auto grid grid-cols-1 md:grid-cols-12 gap-5">
+              <div className="md:col-span-5 bg-slate-950 rounded-xl border border-slate-200 dark:border-white/10 p-3 flex flex-col items-center justify-center min-h-[300px] relative">
                 {previewSource.media_files[previewSourceImgIdx]?.endsWith('.mp4') ? (
                   <video
                     src={`/media/${previewSource.media_files[previewSourceImgIdx]}`}
                     controls
                     preload="metadata"
-                    className="max-h-[440px] w-full object-contain"
+                    className="max-h-[420px] w-full object-contain"
                   />
                 ) : previewSource.media_files[previewSourceImgIdx] ? (
                   <img
                     src={`/media/${previewSource.media_files[previewSourceImgIdx]}`}
                     alt="preview"
                     decoding="async"
-                    className="max-h-[440px] object-contain"
+                    className="max-h-[420px] object-contain"
                   />
                 ) : (
                   <span className="text-xs text-slate-500">无媒体预览</span>
@@ -2332,12 +3033,56 @@ export default function App() {
                   </div>
                 )}
               </div>
-              <div className="flex flex-col gap-3 text-xs text-slate-700 dark:text-slate-300">
-                <div className="font-semibold text-slate-900 dark:text-white text-sm">
-                  原帖简介与长文正文
+
+              <div className="md:col-span-7 flex flex-col gap-3 text-xs text-slate-700 dark:text-slate-300">
+                <div>
+                  <div className="font-semibold text-slate-900 dark:text-white text-sm mb-1.5">
+                    原帖简介与长文正文
+                  </div>
+                  <div className="whitespace-pre-wrap leading-relaxed bg-slate-50 dark:bg-slate-950/70 p-3 rounded-xl border border-slate-200 dark:border-white/10 max-h-[180px] overflow-y-auto">
+                    {previewSource.desc_text || '（无文字描述）'}
+                  </div>
                 </div>
-                <div className="whitespace-pre-wrap leading-relaxed bg-slate-50 dark:bg-slate-950/70 p-3.5 rounded-xl border border-slate-200 dark:border-white/10 max-h-[420px] overflow-y-auto">
-                  {previewSource.desc_text || '（无文字描述）'}
+
+                <div>
+                  <div className="font-semibold text-slate-900 dark:text-white text-sm mb-1.5">
+                    从此作品拆出的记录（共 {previewSource.questions?.length || 0} 条）
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-white/10 divide-y divide-slate-100 dark:divide-white/5 max-h-[220px] overflow-y-auto bg-slate-50/50 dark:bg-slate-950/50">
+                    {(previewSource.questions || []).length === 0 ? (
+                      <div className="p-4 text-center text-slate-400">
+                        当前无提取记录（状态：{previewSource.extract_status}）
+                      </div>
+                    ) : (
+                      (previewSource.questions || []).map((q) => (
+                        <div
+                          key={q.id}
+                          onClick={() => {
+                            resetAllFilters();
+                            setActiveTab(
+                              q.item_type === 'knowledge' ? 'knowledge' : 'question'
+                            );
+                            setSelectedQuestionId(q.id);
+                            setPreviewSource(null);
+                          }}
+                          className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-800/50 cursor-pointer"
+                        >
+                          <div className="truncate">
+                            <span className="font-mono text-indigo-600 dark:text-indigo-300 mr-1.5">
+                              #{q.id}
+                            </span>
+                            <span className="text-[10px] px-1.5 py-0.2 rounded bg-slate-200 dark:bg-slate-800 mr-1.5">
+                              {q.item_type === 'knowledge' ? '知识点' : '真题'}
+                            </span>
+                            <span>{q.question_text}</span>
+                          </div>
+                          <span className="shrink-0 text-[11px] text-slate-400">
+                            {q.category}
+                          </span>
+                        </div>
+                      ))
+                    )}
+                  </div>
                 </div>
               </div>
             </div>

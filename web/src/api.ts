@@ -1,5 +1,6 @@
 import type {
   DashboardStats,
+  ItemType,
   Question,
   QuestionStatus,
   QuestionSummary,
@@ -7,8 +8,17 @@ import type {
   SourceSummary,
 } from './types';
 
-export async function fetchStats(): Promise<DashboardStats> {
-  const res = await fetch('/api/stats');
+export async function fetchStats(params?: {
+  item_type?: string;
+  company?: string;
+  category?: string;
+}): Promise<DashboardStats> {
+  const qs = new URLSearchParams();
+  if (params?.item_type) qs.set('item_type', params.item_type);
+  if (params?.company) qs.set('company', params.company);
+  if (params?.category) qs.set('category', params.category);
+  const query = qs.toString();
+  const res = await fetch(`/api/stats${query ? `?${query}` : ''}`);
   if (!res.ok) throw new Error('Failed to load stats');
   return res.json();
 }
@@ -16,20 +26,24 @@ export async function fetchStats(): Promise<DashboardStats> {
 export async function fetchQuestionSummaries(params: {
   company?: string;
   category?: string;
+  tag?: string;
   item_type?: string;
   status?: string;
   starred_only?: boolean;
   search?: string;
+  source_aweme_id?: string;
   sort_by?: string;
 }): Promise<QuestionSummary[]> {
   const qs = new URLSearchParams();
   qs.set('summary', 'true');
   if (params.company) qs.set('company', params.company);
   if (params.category) qs.set('category', params.category);
+  if (params.tag) qs.set('tag', params.tag);
   if (params.item_type) qs.set('item_type', params.item_type);
   if (params.status) qs.set('status', params.status);
   if (params.starred_only) qs.set('starred_only', 'true');
   if (params.search) qs.set('search', params.search);
+  if (params.source_aweme_id) qs.set('source_aweme_id', params.source_aweme_id);
   if (params.sort_by) qs.set('sort_by', params.sort_by);
   qs.set('limit', '1000');
 
@@ -61,13 +75,36 @@ export async function fetchSourceDetail(awemeId: string): Promise<SourceItem> {
   return res.json();
 }
 
+export async function purgeSourceQuestions(
+  awemeId: string,
+  options?: { reset_pending?: boolean; force?: boolean }
+): Promise<{
+  ok: boolean;
+  deleted_count: number;
+  protected_ids: number[];
+  source_reset_to_pending: boolean;
+}> {
+  const qs = new URLSearchParams();
+  qs.set('reset_pending', String(options?.reset_pending ?? true));
+  qs.set('force', String(options?.force ?? false));
+  const res = await fetch(`/api/sources/${awemeId}/questions?${qs.toString()}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) throw new Error('清空该源作品题目失败');
+  return res.json();
+}
+
 export async function patchQuestion(
   id: number,
   patch: Partial<{
+    question_text: string;
+    item_type: ItemType;
     status: QuestionStatus;
     is_starred: boolean;
     company: string;
     category: string;
+    clear_answer: boolean;
+    demote_answer_to_reference: boolean;
   }>
 ): Promise<Question> {
   const res = await fetch(`/api/questions/${id}`, {
@@ -77,6 +114,11 @@ export async function patchQuestion(
   });
   if (!res.ok) throw new Error('Failed to update question');
   return res.json();
+}
+
+export async function deleteQuestionById(id: number): Promise<void> {
+  const res = await fetch(`/api/questions/${id}`, { method: 'DELETE' });
+  if (!res.ok) throw new Error('删除题目失败');
 }
 
 export async function putAnswer(

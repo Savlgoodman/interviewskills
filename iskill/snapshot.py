@@ -295,13 +295,13 @@ def restore_db_from_snapshot(
                     question_date = excluded.question_date,
                     category = excluded.category,
                     knowledge_tags_json = excluded.knowledge_tags_json,
-                    author_reference = COALESCE(excluded.author_reference, questions.author_reference),
-                    my_answer = COALESCE(excluded.my_answer, questions.my_answer),
-                    discussion_notes = COALESCE(excluded.discussion_notes, questions.discussion_notes),
+                    author_reference = excluded.author_reference,
+                    my_answer = excluded.my_answer,
+                    discussion_notes = excluded.discussion_notes,
                     status = excluded.status,
                     is_starred = excluded.is_starred,
                     updated_at = excluded.updated_at,
-                    answered_at = COALESCE(excluded.answered_at, questions.answered_at)
+                    answered_at = excluded.answered_at
                 """,
                 (
                     qid,

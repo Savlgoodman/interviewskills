@@ -49,16 +49,21 @@ flowchart LR
 
 然后在浏览器打开 👉 **`http://127.0.0.1:8765`**。
 
-### 第 4 步：在优美的三栏网页中直读知识点、浏览大厂真题
+### 第 4 步：在优美的三栏网页中直读知识点、高频突击、随机抽题与二刷盲测
 - 支持 **浅色 / 深色模式切换**、**顶部三张统计与筛选卡片独立折叠**、**下方左中右三栏各自内部独立滚动（零瀑布屏）** 以及 **栏间拖拽把手自由调宽**；
-- 在 **「面试知识点」** 专区：直接阅读多模态提炼好的完整技术笔记，右侧直接播放本地无水印视频；
-- 在 **「面试真题」** 专区：按公司（字节、腾讯、淘天、美团等）、时间、技术分类筛选题目，右侧自动翻页对照原帖高清截图。
+- **公司胶囊 / 高频考点词条双视图切换**：顶部筛选卡片可一键切换 **「按面试公司」** 与 **「高频考点词条」**（自动聚合 Agent 提取赋予的 `RAG`、`Function Calling`、`MCP`、`LangGraph` 等高频词条及频次，点击任意词条精准过滤对应真题）；
+- **随机一题（快捷键 `R`）& 二刷盲测（快捷键 `Space`）**：
+  - 点击搜索栏 **「随机一题」**（或按 `R`）在当前筛选范围内随机抽取一道真题模拟突击；
+  - 开启右上角 **「二刷盲测」** 后，系统自动遮罩你的正式笔记与原帖参考，迫使先口述复盘，按 `Space` 揭晓答案后可一键自评「熟练掌握」或「卡壳待二刷」（还支持 `J / K` 键上下切题）；
+- 在 **「面试知识点」** 专区：直接阅读多模态提炼好的完整技术笔记，右侧直接播放本地无水印视频；支持一键复制重分析指令覆盖更新；
+- 在 **「面试真题」** 专区：按公司、时间、技术分类或高频考点筛选题目，右侧自动翻页对照原帖高清截图。
 
-### 第 5 步：先独立思考 -> 复制题号回 Agent 共创讨论 -> 自动记回网页
+### 第 5 步：先独立思考 -> 复制题号回 Agent 共创讨论 -> 自动记回网页（及日常纠偏批处理）
 1. 看到一道感兴趣的面试真题（如 `#42`），**先自己想一想这道题该怎么回答**；
 2. 点击网页上的 **「复制与 Agent 讨论指令」**（或直接把题号 `#42` 和你的初步想法发给 Agent）；
 3. 与 Agent 一同剖析面试官考察的技术要点、甄别原帖参考答案的优劣、打磨高分回答结构；
-4. 讨论完毕后说一句：*“帮我把整理好的笔记记回网页上”* —— Agent 自动调用 CLI 将正式答案写回数据库，网页上该题即刻点亮为 **「已共创攻克」**！
+4. 讨论完毕后说一句：*“帮我把整理好的笔记记回网页上”* —— Agent 自动调用 CLI 将正式答案写回数据库，你切回浏览器窗口时网页会**自动无感刷新最新笔记**并点亮为 **「已共创攻克」**！
+5. **日常纠偏与高权限批量清洗**：若某条视频拆题不准、某个知识点想重做深度分析、或想大批量归并分类标签，直接吩咐 Agent 即可——支持按源作品一键清空重提（`iskill source purge`）、单知识点原位覆盖重分析，以及允许 Agent 在 `scripts/ops/` 下编写受保护的批处理脚本（自动保护已共创答案，且被 `.gitignore` 忽略不污染仓库）。
 
 ---
 
@@ -98,9 +103,14 @@ iskill sync --default-collection --limit 30             # 无专项夹时，同�
 iskill source add "https://www.douyin.com/note/..."     # 通过抖音 URL / 短链 / 分享口令主动添加来源
 
 iskill question stats                                   # 查看真题/知识点/公司/分类统计
-iskill question list --type question --company "字节跳动" # 筛选某公司的面试真题
+iskill question tags --type question --limit 30         # 统计高频考点词条 Top 榜（支持按公司/分类过滤）
+iskill question random --company "字节跳动"              # 在筛选范围内随机抽取一道真题自测
+iskill question list --type question --tag "MCP"        # 按公司 / 分类 / 高频考点词条精确筛选题目
 iskill question list --type knowledge                   # 查看全部结构化面试知识点
 iskill question show <id>                               # 查看单条完整详情
+iskill question update <id> --type knowledge            # 单题纠偏（支持真题 <-> 知识点安全互转）
+iskill question delete 101 105-108                      # 批量/区间删除题目（自动保护已写正式答案的真题）
+iskill source purge <aweme_id> --reset                  # 清空某条视频/图文的关联题目并重置为 pending 待重提
 iskill answer save <id> --answer-file ans.md            # 【讨论确认后】将共创笔记写回网页数据库
 
 iskill snapshot export                                  # 导出 SQLite -> data/snapshots/*.json 随 Git 同步
@@ -120,6 +130,7 @@ interviewskills/
 │   ├── getting-started.md           # 初始化上手、收藏夹预警与非技术内容甄别完整指南
 │   └── data-sync-and-backup.md      # SQLite <-> Git JSON 快照同步与恢复手册
 ├── scripts/
+│   ├── ops/                         # [Git 忽略，仅保留 _template.py] Agent 临时自写高权限批处理脚本目录
 │   ├── export_snapshot.py           # 导出 SQLite 数据至 data/snapshots/
 │   ├── restore_snapshot.py          # 从快照恢复 SQLite 并按需(经用户同意)补全本地媒体
 │   └── probe_douyin_collection.py   # 可见浏览器登录与收藏夹探针脚本

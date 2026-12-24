@@ -47,8 +47,14 @@ def create_app() -> FastAPI:
         return {"ok": True, "auth": get_auth_status()}
 
     @app.get("/api/stats")
-    def stats() -> dict[str, Any]:
-        return db.get_dashboard_stats()
+    def stats(
+        item_type: str | None = Query(default=None),
+        company: str | None = Query(default=None),
+        category: str | None = Query(default=None),
+    ) -> dict[str, Any]:
+        return db.get_dashboard_stats(
+            item_type=item_type, company=company, category=category
+        )
 
     @app.get("/api/sources")
     def api_list_sources(
@@ -85,10 +91,26 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail=f"未找到源作品 {aweme_id}")
         return item
 
+    @app.delete("/api/sources/{aweme_id}/questions")
+    def api_purge_source_questions(
+        aweme_id: str,
+        reset_pending: bool = Query(default=True),
+        force: bool = Query(default=False),
+    ) -> dict[str, Any]:
+        if not db.get_source(aweme_id):
+            raise HTTPException(status_code=404, detail=f"未找到源作品 {aweme_id}")
+        res = db.delete_questions_batch(
+            source_aweme_id=aweme_id,
+            reset_source_pending=reset_pending,
+            force=force,
+        )
+        return {"ok": True, **res}
+
     @app.get("/api/questions")
     def api_list_questions(
         company: str | None = Query(default=None),
         category: str | None = Query(default=None),
+        tag: str | None = Query(default=None),
         status: str | None = Query(default=None),
         item_type: str | None = Query(default=None),
         starred_only: bool = Query(default=False),
@@ -103,6 +125,7 @@ def create_app() -> FastAPI:
             return db.list_question_summaries(
                 company=company,
                 category=category,
+                tag=tag,
                 status=status,
                 item_type=item_type,
                 starred_only=starred_only,
@@ -115,6 +138,7 @@ def create_app() -> FastAPI:
         return db.list_questions(
             company=company,
             category=category,
+            tag=tag,
             status=status,
             item_type=item_type,
             starred_only=starred_only,
@@ -123,6 +147,31 @@ def create_app() -> FastAPI:
             sort_by=sort_by,
             limit=limit,
         )
+
+    @app.get("/api/questions/random")
+    def api_random_question(
+        company: str | None = Query(default=None),
+        category: str | None = Query(default=None),
+        tag: str | None = Query(default=None),
+        status: str | None = Query(default=None),
+        item_type: str | None = Query(default=None),
+        starred_only: bool = Query(default=False),
+        search: str | None = Query(default=None),
+        exclude_id: int | None = Query(default=None),
+    ) -> dict[str, Any]:
+        q = db.get_random_question(
+            company=company,
+            category=category,
+            tag=tag,
+            status=status,
+            item_type=item_type,
+            starred_only=starred_only,
+            search=search,
+            exclude_id=exclude_id,
+        )
+        if not q:
+            raise HTTPException(status_code=404, detail="当前筛选条件下没有可抽取的题目")
+        return q
 
     @app.get("/api/questions/{question_id}")
     def api_get_question(question_id: int) -> dict[str, Any]:
@@ -158,6 +207,8 @@ def create_app() -> FastAPI:
 
     @app.post("/api/extract/commit")
     def api_extract_commit(batch: ExtractCommitBatch) -> dict[str, Any]:
+        for aid in batch.replace_sources:
+            db.delete_questions_batch(source_aweme_id=aid, force=False)
         inserted_ids = [db.insert_extracted_question(item) for item in batch.items]
         for aid in batch.mark_sources_extracted:
             db.update_source_status(aid, "extracted")
