@@ -803,13 +803,28 @@ export default function App() {
     setLeftScrollTop(centeredTop);
   }, []);
 
-  // Random Question Picker (随机一题 — 0ms O(1) 虚拟定位 + 乐观弹题)
+  // Random Question Picker (随机一题 — 默认跳过个人简历「项目拷打」母题，聚焦通用技术与场景设计题)
   const handlePickRandomQuestion = useCallback(() => {
     const len = questionSummaries.length;
     if (len === 0) return;
-    let chosenIdx = Math.floor(Math.random() * len);
-    if (len > 1 && questionSummaries[chosenIdx].id === selectedQuestionId) {
-      chosenIdx = (chosenIdx + 1 + Math.floor(Math.random() * (len - 1))) % len;
+
+    // 未主动筛选「项目拷打」分类时，默认只在通用技术题与场景设计题中随机抽取
+    const candidateIndices: number[] = [];
+    for (let i = 0; i < len; i++) {
+      const item = questionSummaries[i];
+      if (!selectedCategory && item.category === '项目拷打') continue;
+      if (item.id !== selectedQuestionId) candidateIndices.push(i);
+    }
+
+    let chosenIdx: number;
+    if (candidateIndices.length > 0) {
+      chosenIdx =
+        candidateIndices[Math.floor(Math.random() * candidateIndices.length)];
+    } else {
+      chosenIdx = Math.floor(Math.random() * len);
+      if (len > 1 && questionSummaries[chosenIdx].id === selectedQuestionId) {
+        chosenIdx = (chosenIdx + 1) % len;
+      }
     }
     const chosen = questionSummaries[chosenIdx];
 
@@ -827,7 +842,13 @@ export default function App() {
       });
     }
     scrollLeftIndexIntoView(chosenIdx);
-  }, [questionSummaries, selectedQuestionId, blindMode, scrollLeftIndexIntoView]);
+  }, [
+    questionSummaries,
+    selectedCategory,
+    selectedQuestionId,
+    blindMode,
+    scrollLeftIndexIntoView,
+  ]);
 
   const toggleRevealCurrent = useCallback(() => {
     if (!selectedQuestionId) return;

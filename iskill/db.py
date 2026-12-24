@@ -711,7 +711,7 @@ def get_random_question(
     exclude_id: int | None = None,
     db_path: Path = DB_PATH,
 ) -> dict[str, Any] | None:
-    """按当前筛选范围随机抽取一道题（支持排除当前正在看的题目 ID）。"""
+    """按当前筛选范围随机抽取一道题（未显式指定项目拷打分类时，默认跳过个人简历项目母题，聚焦通用技术与场景设计题）。"""
     init_db(db_path)
     clauses, params = _build_question_filter_clauses(
         company=company,
@@ -722,14 +722,19 @@ def get_random_question(
         starred_only=starred_only,
         search=search,
     )
+    if not category:
+        base_clauses = clauses + ["q.category != '项目拷打'"]
+    else:
+        base_clauses = list(clauses)
+
     if exclude_id is not None:
-        clauses_ex = clauses + ["q.id != ?"]
+        clauses_ex = base_clauses + ["q.id != ?"]
         params_ex = params + [exclude_id]
     else:
-        clauses_ex, params_ex = clauses, params
+        clauses_ex, params_ex = base_clauses, params
 
     with get_conn(db_path) as conn:
-        for cl, pr in ((clauses_ex, params_ex), (clauses, params)):
+        for cl, pr in ((clauses_ex, params_ex), (base_clauses, params), (clauses, params)):
             where_sql = f"WHERE {' AND '.join(cl)}" if cl else ""
             row = conn.execute(
                 f"SELECT q.id FROM questions q {where_sql} ORDER BY RANDOM() LIMIT 1",

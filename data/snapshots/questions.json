@@ -34,17 +34,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "工业图纸里有手写批注，这种非结构化图片信息是怎么做到高精度提取的？（追问：检测模型选型、小目标和模糊字迹处理、后训练数据怎么构造）",
+    "question_text": "场景设计：工业工程图纸中含有大量手写批注与密集符号，如何设计高精度的非结构化视觉信息提取流水线？（追问：检测与多模态模型选型、小目标和模糊字迹切片增强处理、领域后训练数据如何构造？）",
     "company": "美团",
     "department_or_role": "AI Agent开发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-07-16",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "多模态提取",
-      "OCR与目标检测",
-      "非结构化数据",
-      "后训练数据构造"
+      "多模态视觉提取",
+      "OCR与文档解析",
+      "小目标检测",
+      "数据合成"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -52,7 +52,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -338,7 +338,7 @@
       2
     ],
     "item_type": "question",
-    "question_text": "对话轮次一长上下文就爆了，记忆压缩你们是怎么做的（譬如摘要记忆、滑动窗口加关键信息提取）？",
+    "question_text": "多轮长对话超过模型上下文窗口时，常见的记忆压缩方案有哪些（如滑动窗口、递归摘要记忆、关键实体提取记忆），工程上如何组合落地？",
     "company": "美团",
     "department_or_role": "AI Agent开发（暑期实习）",
     "interview_round": "二面",
@@ -356,7 +356,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -531,250 +531,26 @@
       2
     ],
     "item_type": "question",
-    "question_text": "你们这个结算系统里，计费规则、订单明细和账单汇总是怎么串起来的？",
+    "question_text": "场景设计：如何设计一个高可靠的清结算 / 账单计费系统？（追问：计费规则版本变更与生效周期如何隔离？月内百万级单据是准实时生成明细还是月底统一算？分批汇总时如何拆小事务、保证部分批次失败下的最终一致性并划定重算边界？千万级明细如何做数据治理？）",
     "company": "得物",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
     "question_date": "2026-08-03",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "对账结算系统",
-      "规则引擎",
-      "XXL-JOB",
-      "数据追溯"
+      "清结算系统",
+      "批处理架构",
+      "分布式事务与一致性",
+      "幂等重算",
+      "数据治理"
     ],
-    "author_reference": "把结算规则拆成政策、计费节点、指标和阶梯四层。XXL-JOB 按账期加载生效政策，计算订单指标、命中阶梯后生成明细，并保存 policyId、settleId、ladderId 等追溯字段。账单只负责按产品、渠道和账期汇总明细。",
+    "author_reference": "原帖候选人清结算系统实战参考摘录：\n• 【整体串联】把结算规则拆成政策、计费节点、指标和阶梯四层。XXL-JOB 按账期加载生效政策，计算订单指标、命中阶梯后生成明细，并保存 policyId、settleId、ladderId 等追溯字段。账单只负责按产品、渠道和账期汇总明细。\n• 【账期与准实时落明细】线上主要是自然月账期，月内持续生成明细，次月初完成汇总和核账。不是等月底才生成，而是按天或按小时准实时跑批，把满足结算节点的业务单据落成订单级明细；月底只做当期明细聚合，不再重新计算全部业务订单。\n• 【计费规则版本变更与生效周期】规则不覆盖更新，而是新增版本，配置生效开始和结束时间。跑批根据业务发生时间或所属账期匹配当时有效的版本，明细再固化规则 ID。已核账账期禁止被新版本重算覆盖。\n• 【增量明细与全量账单汇总】做的是增量生成明细、按账期全量汇总账单。补跑或改单时先修正明细，再重新聚合未核账账期，不直接对账单金额做增减，避免累计逻辑越补越乱。\n• 【百万级明细两阶段跑批】用 XXL-JOB 分两阶段跑：先完成当期明细生成，再执行汇总。百万级数据直接按账期、产品、渠道做数据库聚合，未核账账单重新生成，不会边扫明细边逐条更新正式账单。\n• 【汇总期间并发状态锁控制】主要靠任务编排和账期状态控制。明细任务完成后账期进入“汇总中”，这时不再允许明细任务继续写入；新增或失败数据进入补跑，补完后再重新汇总该账期。\n• 【单订单与账期重算边界】支持单订单重算和按账期重算。未核账时先重建受影响明细，再全量汇总账单；已经核账的数据不允许覆盖，确实有差异就走补偿或人工调账。\n• 【分批小事务与临时表替换保证最终一致】不会每处理一批就更新正式账单。明细生成和临时汇总都是每批一个小事务，每批结果先写临时汇总数据，失败只回滚当前批次并标记任务失败，重跑时覆盖临时结果；全部批次成功后再用最后一个短事务替换正式账单，不依赖跨百万行的大事务。\n• 【千万级明细数据治理与分表策略】日级几万到十万量级，月度账期大致百万级明细，压力主要集中在月初跑批窗口而非在线高并发查询。当时没有上分库分表，MySQL 还能支撑，主要按账期查询和归档历史数据，索引围绕账期、产品、渠道和订单号设计；真到年增亿级时再考虑按账期加 orderId Hash 分表。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 21,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "结算配置有生效周期，规则版本变更时你们怎么设计？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "规则版本控制",
-      "生效周期",
-      "历史快照"
-    ],
-    "author_reference": "规则不覆盖更新，而是新增版本，配置生效开始和结束时间。跑批根据业务发生时间或所属账期匹配当时有效的版本，明细再固化规则 ID。已核账账期禁止被新版本重算覆盖。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 22,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "订单明细后面要生成账单，你们汇总是做增量还是全量？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "增量与全量汇总",
-      "对账跑批",
-      "幂等重算"
-    ],
-    "author_reference": "做的是增量生成明细、按账期全量汇总账单。补跑或改单时先修正明细，再重新聚合未核账账期，不直接对账单金额做增减，避免累计逻辑越补越乱。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 23,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "一个账期有百万级明细时，你们具体怎么跑汇总任务？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "百万级批处理",
-      "XXL-JOB",
-      "数据库聚合"
-    ],
-    "author_reference": "用 XXL-JOB 分两阶段跑：先完成当期明细生成，再执行汇总。百万级数据直接按账期、产品、渠道做数据库聚合，未核账账单重新生成，不会边扫明细边逐条更新正式账单。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 24,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "明细任务和汇总任务并行时，怎么保证汇总期间明细不再变化？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "任务编排",
-      "状态机互斥",
-      "并发控制"
-    ],
-    "author_reference": "主要靠任务编排和账期状态控制。明细任务完成后账期进入“汇总中”，这时不再允许明细任务继续写入；新增或失败数据进入补跑，补完后再重新汇总该账期。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 25,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "结算系统账期一般是多久？月内业务单据持续进来时，明细是实时生成还是等月底统一处理？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "准实时跑批",
-      "账期设计"
-    ],
-    "author_reference": "线上主要是自然月账期，月内持续生成明细，次月初完成汇总和核账。不是等月底才生成，而是按天或按小时准实时跑批，把满足结算节点的业务单据落成订单级明细；月底只做当期明细聚合，不再重新计算全部业务订单。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 26,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "账期汇总完成后，你们支持重算吗？怎么设计重算边界？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "重算机制",
-      "调账补偿",
-      "数据一致性"
-    ],
-    "author_reference": "支持单订单重算和按账期重算。未核账时先重建受影响明细，再全量汇总账单；已经核账的数据不允许覆盖，确实有差异就走补偿或人工调账。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 27,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "百万级明细分批汇总时，某一批失败怎么保证最终结果正确？汇总过程涉及很多事务，你们会拆小事务吗，一致性怎么保证？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "后端与架构",
-    "knowledge_tags": [
-      "分批事务拆分",
-      "临时表切换",
-      "最终一致性",
-      "幂等"
-    ],
-    "author_reference": "不会每处理一批就更新正式账单。明细生成和临时汇总都是每批一个小事务，每批结果先写临时汇总数据，失败只回滚当前批次并标记任务失败，重跑时覆盖临时结果；全部批次成功后再用最后一个短事务替换正式账单，不依赖跨百万行的大事务。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 28,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "结算系统实际数据量大概是什么级别？一年累计千万级明细后，你们怎么做数据治理，是否考虑分库分表？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "MySQL与数据库",
-    "knowledge_tags": [
-      "千万级数据治理",
-      "历史归档",
-      "分库分表选型",
-      "索引设计"
-    ],
-    "author_reference": "日级几万到十万量级，月度账期大致百万级明细，压力主要集中在月初跑批窗口而非在线高并发查询。当时没有上分库分表，MySQL 还能支撑，主要按账期查询和归档历史数据，索引围绕账期、产品、渠道和订单号设计；真到年增亿级时再考虑按账期加 orderId Hash 分表。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -785,54 +561,26 @@
       3
     ],
     "item_type": "question",
-    "question_text": "渠道运营经常问业务数据，你们的智能问答 Agent 是怎么做的？上线后对运营和研发支持成本大概降低了多少？",
+    "question_text": "场景设计：面向企业内部运营高频查数与业务答疑，如何设计一个高准确率的业务数据智能问答 Agent？（追问：如何划定确定性 Tool 查库与 RAG 文档问答的路由边界以压低幻觉？多渠道群聊接入时如何做上下文租户隔离与全链路 Trace 排障？）",
     "company": "得物",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
     "question_date": "2026-08-03",
-    "category": "大模型与Agent",
+    "category": "场景设计",
     "knowledge_tags": [
-      "运营问答Agent",
-      "Function Calling",
+      "智能问数Agent",
+      "Tool封装",
       "RAG",
-      "上下文注入"
+      "幻觉治理",
+      "多租户隔离"
     ],
-    "author_reference": "让 LLM 负责意图判断和回答组织，真实订单状态、授信、票税进度等数据全部通过确定性 Tool 查询；文档类问题才走 RAG。群聊名称会解析出 channelId 注入上下文，避免跨渠道误查。上线后高频标准问题约六成以上能直接由 Agent 处理，研发临时查询和排障打断减少约一半，运营单次查询从几分钟缩短到几十秒。",
+    "author_reference": "原帖候选人运营智能查数 Agent 参考摘录：\n• 【链路与权限】让 LLM 负责意图判断和回答组织，真实订单状态、授信、票税进度等数据全部通过确定性 Tool 查询；文档类问题才走 RAG。群聊名称会解析出 channelId 注入上下文，避免跨渠道误查。上线后高频标准问题约六成以上能直接由 Agent 处理，研发临时查询和排障打断减少约一半，运营单次查询从几分钟缩短到几十秒。\n• 【防幻觉与归因】主要通过两层限制：业务数据必须来自 Tool，知识问答必须基于 RAG 召回结果；没有结果或置信度低就不强答。再配合 Trace 记录路由、工具调用和来源，出现错答能定位到具体环节。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T16:43:10+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 30,
-    "source_aweme_id": "7669758298098604154",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "你们做 AI 智能问答时，怎么降低大模型幻觉？",
-    "company": "得物",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-03",
-    "category": "大模型与Agent",
-    "knowledge_tags": [
-      "大模型幻觉控制",
-      "Tool确定性查询",
-      "RAG拒答",
-      "Trace可观测"
-    ],
-    "author_reference": "主要通过两层限制：业务数据必须来自 Tool，知识问答必须基于 RAG 召回结果；没有结果或置信度低就不强答。再配合 Trace 记录路由、工具调用和来源，出现错答能定位到具体环节。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -844,17 +592,17 @@
       5
     ],
     "item_type": "question",
-    "question_text": "企业信贷开放平台主要解决什么问题？对接很多外部平台后，流程和协议都不一样，你们怎么做统一整合？",
+    "question_text": "场景设计：企业级开放平台需要对接多家外部异构第三方机构（各家业务流程节点、异步回调状态机与加签报文协议均不相同），如何设计配置化流程编排与适配器防腐层架构？",
     "company": "得物",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
     "question_date": "2026-08-03",
-    "category": "后端与架构",
+    "category": "场景设计",
     "knowledge_tags": [
       "开放平台架构",
+      "防腐层与适配器",
       "流程编排",
-      "策略模式",
-      "多平台适配"
+      "状态机"
     ],
     "author_reference": "平台串联上游渠道/企业客户与下游多家资金方（申请、认证、产品匹配、进件、授信、放款和贷后状态同步）。将流程编排和平台差异拆开：流程层通过配置决定绑卡、签约、授信、放款等节点及顺序；每个平台的协议格式、接口参数和特殊步骤放进独立策略实现。新增平台主要增加配置和策略，不改主流程。",
     "my_answer": null,
@@ -862,7 +610,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -901,12 +649,12 @@
       1
     ],
     "item_type": "question",
-    "question_text": "介绍一下你的智能客服工单 Agent 项目背景、分层架构设计以及上线后踩过的坑？",
+    "question_text": "场景设计：如何设计一个日均处理数千单的智能客服工单 Multi-Agent 系统？（追问：接入意图路由、并行分析 Agent 与裁决兜底 Agent 如何分层？高并发并发调用下如何做严格的 Session 隔离以防止上下文互相污染？）",
     "company": "拼多多",
     "department_or_role": "AI Agent开发（暑期实习）",
     "interview_round": "一面",
     "question_date": "2026-08-12",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
       "智能客服工单",
       "Multi-Agent",
@@ -919,7 +667,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T16:43:10+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -1000,32 +748,6 @@
       "反阿克曼函数"
     ],
     "author_reference": "定义 parent 数组和 rank 数组，find 操作做递归路径压缩，union 操作根据秩大小合并。两种优化后均摊时间复杂度接近 O(α(n))（α 为反阿克曼函数，实际场景近似常数）。典型应用包括连通分量检测、Kruskal 最小生成树、社交网络好友圈判断及岛屿数量等网格题。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 37,
-    "source_aweme_id": "7696074260816825019",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "介绍你的 Agent 完整项目链路：从用户请求进入系统一直到最终结果返回，整个链路包含哪些核心组件？",
-    "company": "理想汽车",
-    "department_or_role": "AI Agent开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-13",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent全链路架构",
-      "核心组件"
-    ],
-    "author_reference": null,
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
@@ -2093,34 +1815,6 @@
     "answered_at": null
   },
   {
-    "id": 77,
-    "source_aweme_id": "7700890976742603497",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "在社区智能问答项目里你具体承担什么角色？整体技术设计和技术选型是如何分工决策的？",
-    "company": "百度",
-    "department_or_role": "AI Agent开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-26",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "技术负责人职责",
-      "LangChain4j",
-      "模型选型权衡"
-    ],
-    "author_reference": "担任后端技术负责人，负责门面、编排、执行三层架构及 Agent 编排、工具调用和 SSE 输出（基于 Java、Spring Boot、LangChain4j）。模型选型与算法同事共同决定：算法侧重模型效果，后端重点看推理延迟、吞吐、成本和工程接入。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
     "id": 78,
     "source_aweme_id": "7700890976742603497",
     "source_image_indices": [
@@ -2158,16 +1852,17 @@
       4
     ],
     "item_type": "question",
-    "question_text": "智能问答所在社区日活与请求量口径如何区分？用户是主动触发还是自动触发？每天 Token 消耗量是如何统计的？",
+    "question_text": "场景设计：在大型高日活内容社区落地 AI 解读与问答功能，如何设计触发策略（主动触发 vs 浏览自动触发）避免无效推理打爆成本？流式输出及用户中途中断连接时如何准确统计 Token 消耗量？",
     "company": "百度",
     "department_or_role": "AI Agent开发",
     "interview_round": "一面",
     "question_date": "2026-10-26",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "业务指标口径",
-      "触发机制设计",
-      "Token计量统计"
+      "推理成本控制",
+      "Token计量",
+      "流式中断处理",
+      "AI产品工程"
     ],
     "author_reference": "需严格区分社区日活（去重用户数）与问答日均请求次数。线上主要由用户主动触发（问答页提问或帖内点击 AI 解读/总结），登录浏览不自动触发推理以避免无效调用。Token 统计在模型调用层累计单次问答涉及的全部输入、输出和模型类型；流式中断拿不到完整用量时单独标记估算值。",
     "my_answer": null,
@@ -2175,7 +1870,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -2664,32 +2359,6 @@
     "answered_at": null
   },
   {
-    "id": 98,
-    "source_aweme_id": "7721702295495284854",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "谈谈你接入智能客服项目的整体流程？",
-    "company": "未注明",
-    "department_or_role": "Java / AI应用开发",
-    "interview_round": null,
-    "question_date": "2026-12-09",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "智能客服",
-      "项目链路"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
     "id": 99,
     "source_aweme_id": "7721702295495284854",
     "source_image_indices": [
@@ -2879,7 +2548,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "对于 RAG 文本切分（Chunking）你们是怎么切的？有什么技巧吗？RAG 整体效果怎么样？",
+    "question_text": "RAG 文档切分（Chunking）有哪些核心策略与实战技巧？如何评估切分粒度对检索召回与生成质量的影响？",
     "company": "未注明",
     "department_or_role": "Java / AI应用开发",
     "interview_round": null,
@@ -2896,7 +2565,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -3020,33 +2689,6 @@
     "knowledge_tags": [
       "岗位胜任力",
       "HR沟通"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 112,
-    "source_aweme_id": "7721730456118651323",
-    "source_image_indices": [
-      2
-    ],
-    "item_type": "question",
-    "question_text": "项目介绍：挑一个你做的 Go 后端加 Agent Harness 项目，讲清楚你负责的模块、调用链、线上流量和最终业务效果。",
-    "company": "字节跳动",
-    "department_or_role": "Agent Harness研发（Go后端）",
-    "interview_round": "一面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent Harness",
-      "Go后端",
-      "架构调用链"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -3359,33 +3001,6 @@
     "answered_at": null
   },
   {
-    "id": 124,
-    "source_aweme_id": "7721730456118651323",
-    "source_image_indices": [
-      5
-    ],
-    "item_type": "question",
-    "question_text": "项目追问：你这个 Harness 的失败率、重试次数和 badcase 归因大概什么样？问题集中在模型、工具还是调度？",
-    "company": "字节跳动",
-    "department_or_role": "Agent Harness研发（Go后端）",
-    "interview_round": "一面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Badcase归因",
-      "失败率监控",
-      "Agent Harness"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
-    "answered_at": null
-  },
-  {
     "id": 125,
     "source_aweme_id": "7721730456118651323",
     "source_image_indices": [
@@ -3418,24 +3033,25 @@
       5
     ],
     "item_type": "question",
-    "question_text": "项目介绍：画出 Go 后端加 Agent Harness 的整体架构，说明入口、调度、工具注册、沙箱、模型网关、轨迹存储、评测和监控每一层你做了什么。",
+    "question_text": "【个人项目母题·Agent架构】画出你最核心的 Agent / Harness 项目整体分层架构，讲清入口网关、编排调度、工具注册与沙箱、模型路由、知识库/记忆、轨迹存储及评测监控每一层的设计职责。",
     "company": "字节跳动",
     "department_or_role": "Agent Harness研发（Go后端）",
     "interview_round": "二面",
     "question_date": "2026-12-21",
     "category": "项目拷打",
     "knowledge_tags": [
-      "Agent Harness分层架构",
-      "模型网关",
-      "沙箱调度"
+      "Agent架构",
+      "项目架构拆解",
+      "Agent Harness",
+      "可观测性"
     ],
-    "author_reference": null,
+    "author_reference": "高分项目架构拆解参考范式（综合大疆/携程原帖候选人复盘）：\n1. 按数据流讲清层间契约：原帖候选人复盘：项目架构习惯按数据流讲：入口解析与分块、向量化入库、检索链路、生成与后处理，讲清每层怎么接、数据怎么流转，方便面试官追问。\n2. 五层标准架构参考：整体架构分为五层，分别是数据源层、知识库层、Agent 调度层、大模型推理层、设备交互与结果输出层。\n数据源层包含运维手册、巡检记录、设备数据库、用户反馈；\n知识库层负责文档切片、多路召回、RRF 融合、过期文档管理；\nAgent 调度层使用 LangGraph 搭建状态机，管控工具调用、航线计算、故障查询、失败兜底；\n推理层区分云端主模型和机载轻量化模型；\n设备交互层对接无人机 SDK，下发操控指令，同时收集无人机传感器数据回传给 Agent。\n另外外置评测模块、用户反馈回流模块用来持续迭代知识库与 Agent 提示词。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:52+08:00",
-    "updated_at": "2026-12-24T14:57:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -3740,33 +3356,6 @@
     "answered_at": null
   },
   {
-    "id": 138,
-    "source_aweme_id": "7721730456118651323",
-    "source_image_indices": [
-      6,
-      7
-    ],
-    "item_type": "question",
-    "question_text": "项目追问：你做过最失败的一个 Harness 方案是什么？当时以为瓶颈在哪，后来发现根因是什么？",
-    "company": "字节跳动",
-    "department_or_role": "Agent Harness研发（Go后端）",
-    "interview_round": "二面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "架构复盘",
-      "根因分析"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:53+08:00",
-    "updated_at": "2026-12-24T14:57:53+08:00",
-    "answered_at": null
-  },
-  {
     "id": 139,
     "source_aweme_id": "7721730456118651323",
     "source_image_indices": [
@@ -3782,32 +3371,6 @@
     "knowledge_tags": [
       "滑动窗口最大值",
       "单调队列"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:53+08:00",
-    "updated_at": "2026-12-24T14:57:53+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 140,
-    "source_aweme_id": "7721730456118651323",
-    "source_image_indices": [
-      7
-    ],
-    "item_type": "question",
-    "question_text": "项目介绍：挑一个你从零搭起或者从烂摊子收拾稳的 Go 加 Harness 项目，讲清楚接手时什么样、离开时什么样、最大挑战是什么。",
-    "company": "字节跳动",
-    "department_or_role": "Agent Harness研发（Go后端）",
-    "interview_round": "三面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目治理",
-      "架构演进"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -4071,32 +3634,6 @@
     "knowledge_tags": [
       "团队带领",
       "工程素养评估"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:53+08:00",
-    "updated_at": "2026-12-24T14:57:53+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 151,
-    "source_aweme_id": "7721730456118651323",
-    "source_image_indices": [
-      8
-    ],
-    "item_type": "question",
-    "question_text": "项目追问：你做过的事情里，哪个现在回头看会换一种做法？换哪种，为什么当时没那样做？",
-    "company": "字节跳动",
-    "department_or_role": "Agent Harness研发（Go后端）",
-    "interview_round": "三面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目复盘",
-      "技术演进反思"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -5061,33 +4598,6 @@
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
-    "id": 188,
-    "source_aweme_id": "7668978625840413361",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "简单介绍下自己，然后挑一个代表性 RAG 或 Agent 项目，讲整体架构。",
-    "company": "携程",
-    "department_or_role": "AI大模型开发（暑期实习）",
-    "interview_round": "二面",
-    "question_date": "2026-08-01",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "RAG架构",
-      "Agent架构",
-      "数据流"
-    ],
-    "author_reference": "原帖候选人复盘：项目架构习惯按数据流讲：入口解析与分块、向量化入库、检索链路、生成与后处理，讲清每层怎么接、数据怎么流转，方便面试官追问。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:54+08:00",
-    "updated_at": "2026-12-24T14:57:54+08:00",
-    "answered_at": null
-  },
-  {
     "id": 189,
     "source_aweme_id": "7668978625840413361",
     "source_image_indices": [
@@ -5700,15 +5210,16 @@
       1
     ],
     "item_type": "question",
-    "question_text": "详细介绍下你做过的 Agent 项目，整个项目里哪一部分难度最高、挑战最大？当时你是怎么落地解决的？",
+    "question_text": "【个人项目母题·核心难点攻坚】挑一个你代表性的 AI / 后端项目，其中技术挑战最大、复杂度最高的是哪一部分？当时对比了哪些备选方案，如何落地解决并量化最终业务指标提升？",
     "company": "阿里淘天",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
     "question_date": "2026-08-22",
     "category": "项目拷打",
     "knowledge_tags": [
-      "Agent项目",
-      "技术难点"
+      "技术难点攻坚",
+      "方案权衡",
+      "指标量化"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -5716,7 +5227,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -5736,32 +5247,6 @@
       "Multi-Agent",
       "意图识别",
       "任务路由"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 213,
-    "source_aweme_id": "7676682851286887014",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "项目里面查课表、查询空闲教室这类功能，是不是必须对接学校课程、教室的原始业务接口？",
-    "company": "阿里淘天",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "业务接口对接",
-      "Tool封装"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -5966,7 +5451,7 @@
       2
     ],
     "item_type": "question",
-    "question_text": "向量数据库在你的项目当中承担什么样的作用？",
+    "question_text": "向量数据库在 RAG 与 Agent 架构中承担哪些核心作用？与传统全文检索引擎如何分工配合？",
     "company": "阿里淘天",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
@@ -5982,7 +5467,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -6047,7 +5532,7 @@
       3
     ],
     "item_type": "question",
-    "question_text": "项目里面用到 RAG 做知识库增强，文档切分这块你是怎么处理的？如果直接固定长度切片，很容易把完整一句话截断，会带来什么问题？对比来说语义切片方案的优缺点是什么？",
+    "question_text": "RAG 知识库文档切分中，直接按固定长度切片截断完整语义会带来什么问题？对比递归字符切片、结构化标题切片与语义切片方案各自的优缺点是什么？",
     "company": "阿里淘天",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
@@ -6064,7 +5549,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -6122,32 +5607,6 @@
     "answered_at": null
   },
   {
-    "id": 227,
-    "source_aweme_id": "7676682851286887014",
-    "source_image_indices": [
-      3
-    ],
-    "item_type": "question",
-    "question_text": "你的 Java 业务项目，是完全从零自研开发，还是基于开源项目二次改造学习落地？",
-    "company": "阿里淘天",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目背景",
-      "Java项目"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
-    "answered_at": null
-  },
-  {
     "id": 228,
     "source_aweme_id": "7676682851286887014",
     "source_image_indices": [
@@ -6181,7 +5640,7 @@
       3
     ],
     "item_type": "question",
-    "question_text": "项目里面用到多级缓存，缓存和数据库之间的数据一致性问题，你是怎么保障的？",
+    "question_text": "多级缓存架构（本地缓存 + Redis + 数据库）下，如何保障各级缓存与数据库之间的数据一致性？",
     "company": "阿里淘天",
     "department_or_role": "AI应用开发",
     "interview_round": "一面",
@@ -6197,7 +5656,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -6243,32 +5702,6 @@
       "ConcurrentHashMap",
       "JDK1.7 vs JDK1.8",
       "并发集合"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 232,
-    "source_aweme_id": "7676682851286887014",
-    "source_image_indices": [
-      3
-    ],
-    "item_type": "question",
-    "question_text": "项目线上环境，主要接入了哪家厂商的大模型服务？",
-    "company": "阿里淘天",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "大模型选型",
-      "线上部署"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -6530,15 +5963,16 @@
       1
     ],
     "item_type": "question",
-    "question_text": "请介绍一下你做过的最复杂的后端项目，以及其中最难的技术问题。",
+    "question_text": "【个人项目母题·后端高并发与一致性】介绍一个你做过的最复杂的后端系统项目，剖析其中涉及的高并发、分布式一致性或性能瓶颈场景及你的工程解决思路。",
     "company": "字节跳动",
     "department_or_role": "TikTok · 后端开发实习生",
     "interview_round": "二面",
     "question_date": "2026-10-20",
     "category": "项目拷打",
     "knowledge_tags": [
-      "复杂项目",
-      "技术难点"
+      "后端架构复盘",
+      "高并发治理",
+      "性能优化"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -6546,7 +5980,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -6556,7 +5990,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "你的项目为什么要采用微服务架构？如果重新设计，你还会这么拆吗？",
+    "question_text": "单体架构演进到微服务架构的核心拆分依据是什么？什么规模或业务边界下反而应该避免过度微服务拆分？",
     "company": "字节跳动",
     "department_or_role": "TikTok · 后端开发实习生",
     "interview_round": "二面",
@@ -6572,7 +6006,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:55+08:00",
-    "updated_at": "2026-12-24T14:57:55+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -8102,32 +7536,6 @@
     "answered_at": null
   },
   {
-    "id": 300,
-    "source_aweme_id": "7659449528826826003",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "请介绍一下你的 Agent 项目整个链路运转的流程？",
-    "company": "字节跳动",
-    "department_or_role": "Agent研发（实习）",
-    "interview_round": "二面",
-    "question_date": "2026-06-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent架构",
-      "链路流程"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 301,
     "source_aweme_id": "7659449528826826003",
     "source_image_indices": [
@@ -8417,32 +7825,6 @@
     "answered_at": null
   },
   {
-    "id": 312,
-    "source_aweme_id": "7659449528826826003",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "你平时自己还用你做的 Coding Agent 么？",
-    "company": "字节跳动",
-    "department_or_role": "Agent研发（实习）",
-    "interview_round": "二面",
-    "question_date": "2026-06-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Coding Agent",
-      "项目落地"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 313,
     "source_aweme_id": "7659449528826826003",
     "source_image_indices": [
@@ -8485,31 +7867,6 @@
     "knowledge_tags": [
       "GraphRAG",
       "推理型问题"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 315,
-    "source_aweme_id": "7659449528826826003",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "为什么要做这个项目，个人基于什么出发点？",
-    "company": "字节跳动",
-    "department_or_role": "Agent研发（实习）",
-    "interview_round": "二面",
-    "question_date": "2026-06-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目动机"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -8729,34 +8086,6 @@
     "answered_at": null
   },
   {
-    "id": 324,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "你最近两个项目都是 Java 技术栈吗，还用了哪些 AI 相关技术？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Java技术栈",
-      "Spring AI",
-      "LangChain4j"
-    ],
-    "author_reference": "两个项目都是 Java 后端主导，但 AI 技术占比比较高。知识库项目用了 LangChain4j、Elasticsearch、Neo4j、ONNX Runtime 和 Rerank；智能体平台用了 Spring AI、PgVector、MCP、ReAct、Plan-Execute 和结构化输出。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 325,
     "source_aweme_id": "7667167243722288378",
     "source_image_indices": [
@@ -8904,78 +8233,25 @@
       3
     ],
     "item_type": "question",
-    "question_text": "企业知识库的 RAG 测试集是怎么生成的？",
+    "question_text": "场景设计：企业级知识库 RAG 系统如何从零构建高质量评测集与防退化回归机制？（追问：如何结合真实历史 FAQ 与 LLM 合成多跳推理、错别字、简称及跨文档样本？每次调整分块或 Rerank 参数时如何量化评估是否退化？）",
     "company": "百度",
     "department_or_role": "AI应用开发",
     "interview_round": "二面",
     "question_date": "2026-07-27",
-    "category": "大模型与Agent",
+    "category": "场景设计",
     "knowledge_tags": [
-      "RAG评测",
-      "测试集构建"
-    ],
-    "author_reference": "我们主要是人工加 LLM 辅助。真实问题来自 FAQ、历史咨询和业务人员常问内容，再让模型根据文档补充事实题、总结题和多跳问题，最后人工筛掉答案不唯一或质量差的数据。另外会专门加入简称、错别字、模糊表达和跨文档问题，用来验证改写和路由能力。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 331,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "你们当时的 RAG 测试集大概是什么规模？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "大模型与Agent",
-    "knowledge_tags": [
-      "RAG评测",
+      "RAG",
+      "Agent评测",
+      "测试集构建",
       "回归测试"
     ],
-    "author_reference": "大概是数百条，属于持续积累的回归测试集。每次修改分块、混合检索或 Rerank 参数，都会重新跑一遍，再结合自动指标和人工抽检看有没有效果退化。",
+    "author_reference": "原帖候选人企业知识库 RAG 评测集参考摘录：\n• 【测试集构造】我们主要是人工加 LLM 辅助。真实问题来自 FAQ、历史咨询和业务人员常问内容，再让模型根据文档补充事实题、总结题和多跳问题，最后人工筛掉答案不唯一或质量差的数据。另外会专门加入简称、错别字、模糊表达和跨文档问题，用来验证改写和路由能力。\n• 【回归规模与防退化】大概是数百条，属于持续积累的回归测试集。每次修改分块、混合检索或 Rerank 参数，都会重新跑一遍，再结合自动指标和人工抽检看有没有效果退化。\n• 【向量规模背景】整体是几十万级向量，不属于千万级场景。文档主要是产品手册、制度、技术文档和 FAQ，经过解析和分块以后入库。我们当时更关注召回质量，不是单纯扩容向量数量。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 332,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      5
-    ],
-    "item_type": "question",
-    "question_text": "这个企业知识库的向量数据规模大概有多大？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "大模型与Agent",
-    "knowledge_tags": [
-      "向量数据库",
-      "数据规模",
-      "RAG"
-    ],
-    "author_reference": "整体是几十万级向量，不属于千万级场景。文档主要是产品手册、制度、技术文档和 FAQ，经过解析和分块以后入库。我们当时更关注召回质量，不是单纯扩容向量数量。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -9036,34 +8312,6 @@
     "answered_at": null
   },
   {
-    "id": 335,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      5
-    ],
-    "item_type": "question",
-    "question_text": "最终接入了什么模型，具体用了哪个版本？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "大模型与Agent",
-    "knowledge_tags": [
-      "模型选型",
-      "Qwen",
-      "DeepSeek"
-    ],
-    "author_reference": "项目没有绑定单一模型，主力用的是 Qwen 2.5 72B Instruct，也接过 DeepSeek V3 做效果对比。上层通过统一模型接口接入，切换模型时主要调整配置，RAG 主链路基本不改。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 336,
     "source_aweme_id": "7667167243722288378",
     "source_image_indices": [
@@ -9071,23 +8319,25 @@
       5
     ],
     "item_type": "question",
-    "question_text": "为什么选择 72B 模型，它的响应速度能接受吗？",
+    "question_text": "场景设计：企业级 RAG / Agent 做模型选型（如 72B 大参数模型 vs 7B/14B 轻量模型）时，如何在复杂指令遵循稳定性、首 Token 延迟（TTFT）与推理成本之间做权衡与大小模型分层路由？",
     "company": "百度",
     "department_or_role": "AI应用开发",
     "interview_round": "二面",
     "question_date": "2026-07-27",
-    "category": "大模型与Agent",
+    "category": "场景设计",
     "knowledge_tags": [
       "模型选型",
-      "延迟与效果权衡"
+      "大小模型协同",
+      "TTFT延迟优化",
+      "RAG"
     ],
-    "author_reference": "会比小模型慢，但复杂问答、意图识别和结构化输出相对稳定。我们通过控制上下文长度和流式返回改善体验，业务能接受秒级开始输出。如果只是简单 FAQ，我会考虑换成更小的模型降低成本和延迟。",
+    "author_reference": "原帖候选人模型选型权衡参考摘录：\n• 【多模型统一接口】项目没有绑定单一模型，主力用的是 Qwen 2.5 72B Instruct，也接过 DeepSeek V3 做效果对比。上层通过统一模型接口接入，切换模型时主要调整配置，RAG 主链路基本不改。\n• 【72B vs 小模型延迟成本权衡】会比小模型慢，但复杂问答、意图识别和结构化输出相对稳定。我们通过控制上下文长度和流式返回改善体验，业务能接受秒级开始输出。如果只是简单 FAQ，我会考虑换成更小的模型降低成本和延迟。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -9138,61 +8388,6 @@
       "上下文长度"
     ],
     "author_reference": "每个 Chunk 大概几百字，Top5 正文通常是一两千字到两千多字，再加系统 Prompt 和用户问题，整体是几千 Token。我们不会直接放整篇文档，必要时才通过父子分段补充上下文。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 339,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      6
-    ],
-    "item_type": "question",
-    "question_text": "这两个 AI 项目的整体架构和部署方式是什么？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "系统架构",
-      "微服务",
-      "Reactor"
-    ],
-    "author_reference": "知识库项目偏单体服务加多组件，Spring Boot 负责 RAG 编排，底层接 Elasticsearch、MySQL、Neo4j、Redis、MinIO 和本地 ONNX Runtime，文档处理通过调度任务离线执行。智能体平台拆成 Agent、RAG、PPT、研究、文件等服务，数据分别放 MySQL、PgVector、Redis 和 MinIO，流式链路通过 Reactor 处理。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 340,
-    "source_aweme_id": "7667167243722288378",
-    "source_image_indices": [
-      1,
-      6
-    ],
-    "item_type": "question",
-    "question_text": "通用智能体平台的用户量和并发规模大概怎样？",
-    "company": "百度",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-07-27",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "并发规模",
-      "容量评估"
-    ],
-    "author_reference": "它是企业内部平台，日活是数百级，同时在线一般是几十级，不属于高 QPS 系统。我们更关注单次任务耗时、模型调用瓶颈，以及大文档处理任务不能影响在线问答。",
     "my_answer": null,
     "discussion_notes": null,
     "status": "todo",
@@ -9416,60 +8611,6 @@
     "answered_at": null
   },
   {
-    "id": 349,
-    "source_aweme_id": "7671205200674345203",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "Agent 项目的开发背景及核心功能？",
-    "company": "阿里淘天",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-08-07",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目背景",
-      "Agent"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 350,
-    "source_aweme_id": "7671205200674345203",
-    "source_image_indices": [
-      1,
-      2
-    ],
-    "item_type": "question",
-    "question_text": "Agent 的完整技术链路是怎么样的，使用反馈如何，你觉得和市面上的 AI 相比存在哪些优势、不足及改进方向？",
-    "company": "阿里淘天",
-    "department_or_role": "AI应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-08-07",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent技术链路",
-      "产品对比"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 351,
     "source_aweme_id": "7671205200674345203",
     "source_image_indices": [
@@ -9531,7 +8672,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "你项目里实现的 Function Calling，是依赖模型原生 tool call，还是自己用 prompt 模拟？两种方案在生产上的故障边界是什么？",
+    "question_text": "实现 Agent 工具调用时，依赖大模型原生 Function Calling 与通过 Prompt 约束模拟 JSON 输出各有什么优劣？两者在生产环境下的故障边界是什么？",
     "company": "未注明",
     "department_or_role": "Agent应用开发",
     "interview_round": "一面",
@@ -9548,7 +8689,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10204,15 +9345,17 @@
       5
     ],
     "item_type": "question",
-    "question_text": "你做 Agent 项目踩过最严重的线上事故是什么？根因是模型幻觉、编排逻辑 Bug、还是下游工具不稳定？事后加了哪些防护机制？",
+    "question_text": "【个人项目母题·线上事故与Badcase复盘】你做 Agent 项目踩过最严重的线上事故或失败方案是什么？失败率与 Badcase 主要集中在模型幻觉、编排逻辑 Bug 还是下游工具不稳定？事后补充了哪些兜底防护机制？",
     "company": "未注明",
     "department_or_role": "Agent应用开发",
     "interview_round": "一面",
     "question_date": "2026-10-11",
     "category": "项目拷打",
     "knowledge_tags": [
-      "线上事故复盘",
-      "稳定性治理"
+      "线上故障复盘",
+      "Badcase归因",
+      "兜底降级",
+      "高可靠Agent"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -10220,7 +9363,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10284,16 +9427,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "说一说项目中认证中心（SSO/鉴权）的思路和流程。",
+    "question_text": "场景设计：如何设计一个微服务分布式统一认证与鉴权中心（SSO 单点登录、双 Token 无感续期、主动踢下线吊销与网关层鉴权链路）？",
     "company": "某小厂",
     "department_or_role": "后端开发",
     "interview_round": "技术面",
     "question_date": "2026-10-24",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "认证中心",
-      "SSO",
-      "鉴权"
+      "SSO单点登录",
+      "JWT与Token续期",
+      "网关鉴权",
+      "权限架构"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -10301,7 +9445,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10364,15 +9508,17 @@
       2
     ],
     "item_type": "question",
-    "question_text": "优惠券秒杀是怎么实现的，面对高并发的场景项目是怎么应对的？",
+    "question_text": "场景设计：高并发优惠券秒杀系统如何设计？（追问：如何实现流量削峰、防超卖、防一人多单，以及保障 Redis 预扣库存与数据库异步落库的最终一致性？）",
     "company": "某小厂",
     "department_or_role": "后端开发",
     "interview_round": "技术面",
     "question_date": "2026-10-24",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "高并发秒杀",
-      "超卖防控"
+      "秒杀系统设计",
+      "高并发削峰",
+      "防超卖",
+      "缓存数据库一致性"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -10380,7 +9526,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10390,7 +9536,7 @@
       2
     ],
     "item_type": "question",
-    "question_text": "项目里用 Elasticsearch 做检索和聚合的依据是什么，为什么这么设计？",
+    "question_text": "什么业务场景适合引入 Elasticsearch 做检索与聚合分析？相比直接使用 MySQL 索引查询的核心架构依据是什么？",
     "company": "某小厂",
     "department_or_role": "后端开发",
     "interview_round": "技术面",
@@ -10406,7 +9552,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10731,7 +9877,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "项目里如何缓解大模型幻觉？",
+    "question_text": "在企业级大模型应用与 Agent 落地中，有哪些系统性缓解与拦截大模型幻觉的工程手段？",
     "company": "未注明",
     "department_or_role": "Agent开发",
     "interview_round": null,
@@ -10746,7 +9892,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10835,7 +9981,7 @@
       2
     ],
     "item_type": "question",
-    "question_text": "LangGraph 节点如何拆分，分支路由请举一个项目里的例子？",
+    "question_text": "使用 LangGraph 编排复杂工作流时，节点（Node）粒度应如何拆分，条件分支路由（Conditional Edges）通常如何设计？",
     "company": "未注明",
     "department_or_role": "Agent开发",
     "interview_round": null,
@@ -10852,7 +9998,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -10989,58 +10135,6 @@
     "answered_at": null
   },
   {
-    "id": 408,
-    "source_aweme_id": "7700488066952570235",
-    "source_image_indices": [
-      2
-    ],
-    "item_type": "question",
-    "question_text": "你的 Agent 项目中语音识别具体怎么做？是 Demo 还是上线，QPS 和核心指标是多少？",
-    "company": "未注明",
-    "department_or_role": "Agent开发",
-    "interview_round": null,
-    "question_date": "2026-10-25",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "语音识别",
-      "ASR",
-      "生产指标"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 409,
-    "source_aweme_id": "7700488066952570235",
-    "source_image_indices": [
-      2
-    ],
-    "item_type": "question",
-    "question_text": "项目里你遇到的最大难点是什么？",
-    "company": "未注明",
-    "department_or_role": "Agent开发",
-    "interview_round": null,
-    "question_date": "2026-10-25",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目难点"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:57+08:00",
-    "updated_at": "2026-12-24T14:57:57+08:00",
-    "answered_at": null
-  },
-  {
     "id": 410,
     "source_aweme_id": "7700488066952570235",
     "source_image_indices": [
@@ -11082,57 +10176,6 @@
       "企业知识库设计",
       "引文溯源",
       "权限隔离"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 412,
-    "source_aweme_id": "7699303542645568739",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "做下自我介绍，请重点讲你参与过的 Agent 相关项目经历。",
-    "company": "网易",
-    "department_or_role": "Agent开发",
-    "interview_round": null,
-    "question_date": "2026-10-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目介绍"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 413,
-    "source_aweme_id": "7699303542645568739",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "说说你 Agent 项目的整体架构，拆解下里面的核心模块。",
-    "company": "网易",
-    "department_or_role": "Agent开发",
-    "interview_round": null,
-    "question_date": "2026-10-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent架构",
-      "模块拆解"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -11187,32 +10230,6 @@
       "Coze",
       "Workflow vs Agent",
       "节点设计"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 416,
-    "source_aweme_id": "7699303542645568739",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "回顾你的项目，整个开发周期里遇到最大的技术挑战是什么？你是怎么分析解决的，最终拿到了什么样的落地效果？",
-    "company": "网易",
-    "department_or_role": "Agent开发",
-    "interview_round": null,
-    "question_date": "2026-10-22",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "技术难点",
-      "项目成果"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -11788,15 +10805,16 @@
       2
     ],
     "item_type": "question",
-    "question_text": "如果需要快速上线 Agent 的 MVP 版本，你会优先保留哪些核心能力，会怎么做功能取舍？",
+    "question_text": "场景设计：如果需要快速上线一个企业级 AI Agent 产品的 MVP（最小可行性版本），你会优先保留哪些核心链路与观测兜底能力，如何做架构复杂度与功能取舍？",
     "company": "网易",
     "department_or_role": "Agent开发",
     "interview_round": null,
     "question_date": "2026-10-22",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "MVP设计",
-      "工程权衡"
+      "Agent架构",
+      "MVP架构取舍",
+      "工程落地"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -11804,7 +10822,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -14048,31 +13066,6 @@
     "answered_at": null
   },
   {
-    "id": 524,
-    "source_aweme_id": "7721388754262773690",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "你的 Agent 项目整体架构是什么？",
-    "company": "字节跳动",
-    "department_or_role": "Agent开发（27届秋招）",
-    "interview_round": "一面",
-    "question_date": "2026-12-21",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent架构"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
-    "answered_at": null
-  },
-  {
     "id": 525,
     "source_aweme_id": "7721388754262773690",
     "source_image_indices": [
@@ -14474,32 +13467,6 @@
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
-    "id": 540,
-    "source_aweme_id": "7722346131552643707",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "你实习经历里面的财务知识库是怎么实现的，完整地讲一遍。",
-    "company": "阶跃星辰",
-    "department_or_role": "AI Agent实习",
-    "interview_round": "一面",
-    "question_date": "2026-07-14",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "财务知识库",
-      "RAG落地"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:58+08:00",
-    "updated_at": "2026-12-24T14:57:58+08:00",
-    "answered_at": null
-  },
-  {
     "id": 541,
     "source_aweme_id": "7722346131552643707",
     "source_image_indices": [
@@ -14687,7 +13654,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "讲一讲你项目里面处理上下文过长的设计方案。",
+    "question_text": "Agent 执行长程任务面临上下文过长（Context Overflow）时，有哪些完整的上下文卸载、裁剪与压缩设计方案？",
     "company": "阶跃星辰",
     "department_or_role": "AI Agent实习",
     "interview_round": "一面",
@@ -14703,7 +13670,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:59+08:00",
-    "updated_at": "2026-12-24T14:57:59+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -14738,7 +13705,7 @@
       1
     ],
     "item_type": "question",
-    "question_text": "你项目里面的 Skill 自沉淀是怎么实现的？",
+    "question_text": "Agent 的 Skill（技能）自沉淀机制是如何设计实现的？（从成功轨迹抽取、参数泛化、校验入库到后续检索复用）",
     "company": "阶跃星辰",
     "department_or_role": "AI Agent实习",
     "interview_round": "一面",
@@ -14754,7 +13721,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:57:59+08:00",
-    "updated_at": "2026-12-24T14:57:59+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -14932,32 +13899,6 @@
     "knowledge_tags": [
       "DeepAgents",
       "Deep Research"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:57:59+08:00",
-    "updated_at": "2026-12-24T14:57:59+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 558,
-    "source_aweme_id": "7722346131552643707",
-    "source_image_indices": [
-      2
-    ],
-    "item_type": "question",
-    "question_text": "个人项目的出发点、意图是什么，从中得到了什么收获？",
-    "company": "阶跃星辰",
-    "department_or_role": "AI Agent实习",
-    "interview_round": "二面",
-    "question_date": "2026-07-16",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "项目动机",
-      "项目复盘"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15328,33 +14269,6 @@
     "answered_at": "2026-12-24T15:43:25+08:00"
   },
   {
-    "id": 572,
-    "source_aweme_id": "7668251699589634917",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "工业图纸上会有手写批注，这类非结构化的图片信息你是怎么高精提取的？",
-    "company": "美团",
-    "department_or_role": "AI Agent开发（暑期实习）",
-    "interview_round": "二面",
-    "question_date": "2026-07-30",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "多模态解析",
-      "OCR",
-      "非结构化文档提取"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
-    "answered_at": null
-  },
-  {
     "id": 573,
     "source_aweme_id": "7668251699589634917",
     "source_image_indices": [
@@ -15415,16 +14329,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "如果用户在心理咨询聊天时突然切换话题，你的状态机怎么做上下文切换？",
+    "question_text": "场景设计：多轮任务型或陪伴型对话 Agent 中，当用户中途突然大幅切换话题时，对话状态机（FSM / StateGraph）应如何设计意图漂移检测、旧话题挂起与上下文平滑切换？",
     "company": "美团",
     "department_or_role": "AI Agent开发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-07-30",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "状态机",
+      "多轮对话状态机",
+      "意图漂移",
       "上下文切换",
-      "多轮对话"
+      "Agent架构"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15432,7 +14347,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15550,7 +14465,7 @@
       2
     ],
     "item_type": "question",
-    "question_text": "你了解过 Lost in the Middle 现象吗，你们在检索流程里是怎么处理这种问题的？",
+    "question_text": "什么是大模型长上下文的 Lost in the Middle（中间迷失）现象？在 RAG 检索重排与 Prompt 组装阶段应如何缓解？",
     "company": "美团",
     "department_or_role": "AI Agent开发（暑期实习）",
     "interview_round": "二面",
@@ -15567,7 +14482,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15819,17 +14734,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "MinerU 在处理 PDF 的跨页表格时，如何利用 Layout 信息保证表格结构的完整性？",
+    "question_text": "场景设计：复杂 PDF 文档解析流水线（如 MinerU）在处理跨页表格时，如何利用版面分析（Layout）坐标、表头特征与列对齐信息实现跨页表格无损拼接？",
     "company": "阿里国际",
     "department_or_role": "AI应用研发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-08-06",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "MinerU",
-      "PDF解析",
-      "跨页表格",
-      "Layout分析"
+      "PDF文档解析",
+      "跨页表格拼接",
+      "版面分析",
+      "RAG数据清洗"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15837,7 +14752,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15847,17 +14762,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "视觉检索模型做 OCR-free 检索时，对于图纸中尺寸标注等微小特征，如何保证检索召回率？",
+    "question_text": "场景设计：使用视觉多模态检索模型（如 ColPali 等 OCR-free 方案）检索工程图纸或密集排版文档时，对于尺寸标注等微小局部特征，如何保证检索召回率？",
     "company": "阿里国际",
     "department_or_role": "AI应用研发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-08-06",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
+      "多模态RAG",
       "视觉检索",
       "OCR-free",
-      "多模态RAG",
-      "召回率"
+      "召回率优化"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15865,7 +14780,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15875,16 +14790,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "对于 VLM 识别出的设备状态，如何设计约束逻辑过滤模型生成的幻觉？",
+    "question_text": "场景设计：在工业巡检等高可靠要求场景下，使用多模态大模型（VLM）识别设备仪表或状态时，如何设计结构化输出校验与后置业务规则约束来过滤模型幻觉？",
     "company": "阿里国际",
     "department_or_role": "AI应用研发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-08-06",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "VLM",
-      "多模态幻觉抑制",
-      "约束校验"
+      "多模态大模型",
+      "幻觉治理",
+      "结构化输出校验",
+      "高可靠Agent"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15892,7 +14808,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15902,15 +14818,16 @@
       1
     ],
     "item_type": "question",
-    "question_text": "LangGraph 中的 State 如何处理长时间对话导致的上下文漂移问题？",
+    "question_text": "场景设计：基于 LangGraph 构建长程多步对话 Agent 时，State 状态结构应如何设计以治理长对话带来的上下文漂移、历史消息膨胀与状态污染问题？",
     "company": "阿里国际",
     "department_or_role": "AI应用研发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-08-06",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
       "LangGraph",
-      "State管理",
+      "状态机管理",
+      "上下文压缩",
       "上下文漂移"
     ],
     "author_reference": null,
@@ -15919,7 +14836,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T14:58:00+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -15929,16 +14846,17 @@
       1
     ],
     "item_type": "question",
-    "question_text": "MCP 协议在连接心理测评量表时，如何通过定义的 Resource Metadata 让模型感知不同量表的适用场景？",
+    "question_text": "场景设计：基于 MCP 协议接入数十种专业领域工具或业务资源（如不同适用范围的测评量表/数据源）时，如何设计 Resource 与 Tool Metadata 描述规范，让大模型精准感知适用边界并避免误调？",
     "company": "阿里国际",
     "department_or_role": "AI应用研发（暑期实习）",
     "interview_round": "二面",
     "question_date": "2026-08-06",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
       "MCP",
-      "Resource Metadata",
-      "工具发现"
+      "Tool路由",
+      "Metadata设计",
+      "Function Calling"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -15946,7 +14864,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
-    "updated_at": "2026-12-24T16:43:10+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -16245,32 +15163,6 @@
     "is_starred": false,
     "created_at": "2026-12-24T14:58:00+08:00",
     "updated_at": "2026-12-24T14:58:00+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 606,
-    "source_aweme_id": "7670848847773952218",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "Agent 项目的架构设计如果从入口到结果回写完整讲一遍，应该覆盖哪些关键组件？",
-    "company": "联想",
-    "department_or_role": "AI应用开发",
-    "interview_round": "一面",
-    "question_date": "2026-08-06",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "Agent架构设计",
-      "全链路设计"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
     "answered_at": null
   },
   {
@@ -16960,35 +15852,6 @@
     "answered_at": null
   },
   {
-    "id": 632,
-    "source_aweme_id": "7671596402464517305",
-    "source_image_indices": [
-      6,
-      7
-    ],
-    "item_type": "question",
-    "question_text": "详细画出你最核心 RAG/Agent 项目架构，口头描述即可。",
-    "company": "大疆",
-    "department_or_role": "AI大模型应用开发",
-    "interview_round": "二面",
-    "question_date": "2026-08-08",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "RAG架构",
-      "Agent架构",
-      "LangGraph",
-      "云边协同"
-    ],
-    "author_reference": "整体架构分为五层，分别是数据源层、知识库层、Agent 调度层、大模型推理层、设备交互与结果输出层。\n数据源层包含运维手册、巡检记录、设备数据库、用户反馈；\n知识库层负责文档切片、多路召回、RRF 融合、过期文档管理；\nAgent 调度层使用 LangGraph 搭建状态机，管控工具调用、航线计算、故障查询、失败兜底；\n推理层区分云端主模型和机载轻量化模型；\n设备交互层对接无人机 SDK，下发操控指令，同时收集无人机传感器数据回传给 Agent。\n另外外置评测模块、用户反馈回流模块用来持续迭代知识库与 Agent 提示词。",
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
     "id": 633,
     "source_aweme_id": "7671596402464517305",
     "source_image_indices": [
@@ -17409,49 +16272,23 @@
     "answered_at": null
   },
   {
-    "id": 648,
-    "source_aweme_id": "7699756290818396389",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "系统管理模块具体实现了什么功能？菜单、角色等功能是怎么实现的？",
-    "company": "某小厂",
-    "department_or_role": "Java后端开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "RBAC",
-      "权限管理",
-      "系统管理模块"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
     "id": 649,
     "source_aweme_id": "7699756290818396389",
     "source_image_indices": [
       1
     ],
     "item_type": "question",
-    "question_text": "热榜功能是怎么实现的？具体使用了什么算法和公式？",
+    "question_text": "场景设计：高并发内容社区的实时热榜功能如何设计？（追问：互动权重与时间衰减公式怎么设计？如何通过活跃候选池、Redis ZSet 与增量定时重算避免每次对全量帖子做全表计算？）",
     "company": "某小厂",
     "department_or_role": "Java后端开发",
     "interview_round": "一面",
     "question_date": "2026-10-23",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "热榜设计",
-      "热度算法",
-      "排行榜"
+      "热榜系统设计",
+      "时间衰减算法",
+      "Redis ZSet",
+      "高并发读多写多"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -17459,34 +16296,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 650,
-    "source_aweme_id": "7699756290818396389",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "热榜是如何筛选帖子的？是否需要对所有帖子进行计算？",
-    "company": "某小厂",
-    "department_or_role": "Java后端开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "热榜优化",
-      "候选集筛选",
-      "定时计算"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -17616,32 +16426,6 @@
       "Sentinel",
       "分布式事务",
       "微服务治理"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 656,
-    "source_aweme_id": "7699756290818396389",
-    "source_image_indices": [
-      2
-    ],
-    "item_type": "question",
-    "question_text": "主教练满员后的技能调剂功能是怎么实现的？具体查询哪些数据，如何筛选教练？",
-    "company": "某小厂",
-    "department_or_role": "Java后端开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "业务逻辑设计",
-      "调度筛选"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -17827,16 +16611,16 @@
       3
     ],
     "item_type": "question",
-    "question_text": "校园论坛的权限隔离是怎么实现的？如何区分普通用户和管理员？",
+    "question_text": "场景设计：多角色中后台或社区系统的权限隔离架构如何设计？（追问：RBAC 模型表结构、动态菜单路由渲染、接口级注解鉴权与行级数据权限隔离分别怎么落地？）",
     "company": "某小厂",
     "department_or_role": "Java后端开发",
     "interview_round": "一面",
     "question_date": "2026-10-23",
-    "category": "项目拷打",
+    "category": "场景设计",
     "knowledge_tags": [
-      "权限隔离",
-      "Spring Security",
-      "角色鉴权"
+      "RBAC权限模型",
+      "接口鉴权",
+      "数据权限隔离"
     ],
     "author_reference": null,
     "my_answer": null,
@@ -17844,34 +16628,7 @@
     "status": "todo",
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
-    "id": 664,
-    "source_aweme_id": "7699756290818396389",
-    "source_image_indices": [
-      2,
-      3
-    ],
-    "item_type": "question",
-    "question_text": "注册邮箱验证码功能是怎么实现的？QQ 邮箱 SMTP 如何配置？",
-    "company": "某小厂",
-    "department_or_role": "Java后端开发",
-    "interview_round": "一面",
-    "question_date": "2026-10-23",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "邮箱验证码",
-      "SMTP"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
     "answered_at": null
   },
   {
@@ -18426,33 +17183,6 @@
     "answered_at": null
   },
   {
-    "id": 685,
-    "source_aweme_id": "7692045240148158329",
-    "source_image_indices": [
-      1
-    ],
-    "item_type": "question",
-    "question_text": "说一下后端项目中涉及到的高并发场景",
-    "company": "字节跳动",
-    "department_or_role": "Agent研发",
-    "interview_round": "一面",
-    "question_date": "2026-10-02",
-    "category": "项目拷打",
-    "knowledge_tags": [
-      "高并发",
-      "后端性能优化",
-      "项目场景"
-    ],
-    "author_reference": null,
-    "my_answer": null,
-    "discussion_notes": null,
-    "status": "todo",
-    "is_starred": false,
-    "created_at": "2026-12-24T14:58:01+08:00",
-    "updated_at": "2026-12-24T14:58:01+08:00",
-    "answered_at": null
-  },
-  {
     "id": 686,
     "source_aweme_id": "7692045240148158329",
     "source_image_indices": [
@@ -18657,6 +17387,233 @@
     "is_starred": false,
     "created_at": "2026-12-24T14:58:01+08:00",
     "updated_at": "2026-12-24T14:58:01+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 693,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      2,
+      3
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：如何设计一个类似豆包 / GPT Voice 的低延迟实时全双工语音对话系统？（追问：VAD 静音判停阈值如 400ms 如何权衡响应延迟与误截断？端侧判停小模型如何在 App 与 Web 网页端部署？设备外放回声消除 AEC 与旁路“语义级打断”如何区分用户的附和声与真实插话？）",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "实时语音对话",
+      "全双工语音交互",
+      "VAD判停",
+      "语音打断",
+      "AEC回声消除",
+      "端侧小模型"
+    ],
+    "author_reference": "原帖背景（字节一面实时语音对话服务拷打脱敏聚合，对应原帖第 1、2、5、6、7、8、9 问）：\n• 链路五步：设备采集并上传语音 → 检测人声和停顿（VAD） → 流式 ASR 边听边转文字 → 大模型结合上下文和工具结果流式生成回答 → TTS 分句合成语音边生成边播放。\n• 面试官原始递进追问链：1) 用户说完怎么接话，插话怎么停？2) 每一步模型怎么选型？3) 判停参考的 0.4 秒阈值与其他参数怎么定出来的？4) 判停本地小模型怎么部署，要让用户下载吗，Web 网页端怎么办？5) 怎么做降噪与回声消除防止设备外放被麦克风收回？6) 打断旁路里怎么做语义级判断？",
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 703,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      3
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：跨国/海内外低延迟实时 AI 服务在公有云上如何设计网络分层与就近路由分发架构？（追问：能否根据用户手机号归属地判断该连接国内还是海外节点？跨国漫游、代理网络及合规隔离场景如何处理？）",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "跨国多地域部署",
+      "就近路由分发",
+      "云网络分层",
+      "实时语音对话"
+    ],
+    "author_reference": "原帖背景（字节国际支付一面原帖第 11、12 问聚合）：\n• 服务部署在阿里云上，网络结构分哪几层？这么部署有什么好处？\n• 国内和海外的请求怎么分发？是根据手机号判断该连哪台服务器吗？",
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 705,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      4
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：多阶段串联 AI 流水线（如 ASR → LLM → TTS）如何搭建多维质量评测体系与线上 Badcase 归因排查机制？（追问：线上真实数据如何抽样构造测试集？为什么端到端与各子环节必须用不同测试集？线上反馈“用户说的话有几个字识别错了”，如何快速定位并闭环迭代？）",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "Agent评测",
+      "多模态流水线",
+      "测试集构建",
+      "Badcase归因",
+      "线上排障"
+    ],
+    "author_reference": "原帖背景（字节一面原帖第 13~18 问脱敏聚合）：\n• 评测数据从哪来、怎么挑样本？多维质量评测具体测哪几维、每一维拿什么数据测？\n• 为什么不同环节要用不同的测试集？评测完怎么根据数据定位瓶颈再去改流程？\n• 假如线上有一条消息，用户说的话里有几个字识别错了，怎么排查？",
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 712,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      5
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：如何在实时语音对话服务中引入长期记忆机制（例如记住用户的口音特征、高频专有词汇与表达偏好，以提升跨会话语音识别准确率和个性化交互体验）？",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "Agent记忆",
+      "个性化ASR",
+      "实时语音对话",
+      "热词与声纹适配"
+    ],
+    "author_reference": null,
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 713,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      5
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：如果让你从零开始给一个 Coding Agent 设计完整的记忆体系（会话工作记忆、仓库架构与规范记忆、跨会话踩坑经验自沉淀与淘汰更新），你会怎么设计？",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "Coding Agent",
+      "Agent记忆",
+      "Agent架构"
+    ],
+    "author_reference": null,
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 714,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      5
+    ],
+    "item_type": "question",
+    "question_text": "场景设计：如何利用大模型 / Agent 结合静态代码分析（AST）与 SQL 解析自动梳理企业级数据血缘？",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "场景设计",
+    "knowledge_tags": [
+      "数据血缘",
+      "AI数据治理",
+      "AST",
+      "SQL解析"
+    ],
+    "author_reference": null,
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:55:30+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 715,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      5
+    ],
+    "item_type": "question",
+    "question_text": "静态程序可以分析出单个仓库里的数据流向吗？",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "后端与架构",
+    "knowledge_tags": [
+      "静态代码分析",
+      "数据流分析",
+      "AST",
+      "数据血缘"
+    ],
+    "author_reference": null,
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:11:52+08:00",
+    "answered_at": null
+  },
+  {
+    "id": 716,
+    "source_aweme_id": "7722410937903341498",
+    "source_image_indices": [
+      5
+    ],
+    "item_type": "question",
+    "question_text": "给定一个链表，每隔 k 个元素反转一次，用 C++ 写完整程序。",
+    "company": "字节跳动",
+    "department_or_role": "国际支付 · 架构AI工程师实习生",
+    "interview_round": "一面",
+    "question_date": "2026-12-23",
+    "category": "算法与手撕",
+    "knowledge_tags": [
+      "K个一组翻转链表",
+      "链表",
+      "C++",
+      "LeetCode高频"
+    ],
+    "author_reference": null,
+    "my_answer": null,
+    "discussion_notes": null,
+    "status": "todo",
+    "is_starred": false,
+    "created_at": "2026-12-24T18:11:52+08:00",
+    "updated_at": "2026-12-24T18:11:52+08:00",
     "answered_at": null
   }
 ]
