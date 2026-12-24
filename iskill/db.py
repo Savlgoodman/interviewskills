@@ -93,9 +93,18 @@ def get_conn(db_path: Path = DB_PATH):
         conn.close()
 
 
-def init_db(db_path: Path = DB_PATH) -> None:
+_INITIALIZED_DBS: set[str] = set()
+
+
+def init_db(db_path: Path = DB_PATH, force: bool = False) -> None:
+    key = str(db_path.resolve())
+    if not force and key in _INITIALIZED_DBS and db_path.exists():
+        return
     with get_conn(db_path) as conn:
+        conn.execute("PRAGMA journal_mode = WAL;")
+        conn.execute("PRAGMA synchronous = NORMAL;")
         conn.executescript(SCHEMA_SQL)
+    _INITIALIZED_DBS.add(key)
 
 
 def _row_to_source(row: sqlite3.Row) -> dict[str, Any]:

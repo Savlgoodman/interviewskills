@@ -949,6 +949,40 @@ def cmd_serve(
     reload: bool = typer.Option(False, "--reload", help="开发热重载"),
 ):
     """启动 InterviewSkills 本地知识库后端与 Web 前端服务。"""
+    import socket
+
+    if not reload and host in ("127.0.0.1", "localhost"):
+        sockets: list[socket.socket] = []
+        s4 = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s4.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        s4.bind(("127.0.0.1", port))
+        sockets.append(s4)
+        try:
+            s6 = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)
+            s6.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            if hasattr(socket, "IPV6_V6ONLY"):
+                s6.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            s6.bind(("::1", port))
+            sockets.append(s6)
+        except OSError:
+            pass
+
+        console.print(
+            f"[bold green]正在启动 InterviewSkills 知识库服务 (IPv4+IPv6 本地双栈): "
+            f"http://127.0.0.1:{port} / http://localhost:{port}[/]"
+        )
+        config = uvicorn.Config("iskill.server:app", host="127.0.0.1", port=port)
+        server = uvicorn.Server(config)
+        try:
+            server.run(sockets=sockets)
+        finally:
+            for s in sockets:
+                try:
+                    s.close()
+                except OSError:
+                    pass
+        return
+
     console.print(
         f"[bold green]正在启动 InterviewSkills 知识库服务: http://{host}:{port}[/]"
     )

@@ -191,8 +191,163 @@ const STATUS_META: Record<
 };
 
 const DEFAULT_WIDTHS: [number, number, number] = [27, 43, 30];
-const QUESTION_PAGE_CHUNK = 40;
+const VIRTUAL_ROW_HEIGHT = 108;
+const VIRTUAL_OVERSCAN = 8;
 const SOURCE_PAGE_CHUNK = 15;
+
+function summaryToOptimisticQuestion(s: QuestionSummary): Question {
+  return {
+    id: s.id,
+    source_aweme_id: s.source_aweme_id,
+    source_image_indices: [],
+    item_type: s.item_type,
+    question_text: s.question_text,
+    company: s.company,
+    department_or_role: s.department_or_role,
+    interview_round: s.interview_round,
+    question_date: s.question_date,
+    category: s.category,
+    knowledge_tags: s.knowledge_tags,
+    author_reference: null,
+    my_answer: null,
+    discussion_notes: null,
+    status: s.status,
+    is_starred: s.is_starred,
+    created_at: s.updated_at,
+    updated_at: s.updated_at,
+    answered_at: null,
+    source_media_files: [],
+  };
+}
+
+const QuestionSummaryRow = React.memo(function QuestionSummaryRow({
+  q,
+  active,
+  selectedTag,
+  onSelect,
+  onToggleTag,
+  onToggleStar,
+}: {
+  q: QuestionSummary;
+  active: boolean;
+  selectedTag: string;
+  onSelect: (id: number) => void;
+  onToggleTag: (tag: string) => void;
+  onToggleStar: (id: number, currentStarred: boolean, e: React.MouseEvent) => void;
+}) {
+  const isKn = q.item_type === 'knowledge';
+  const st = STATUS_META[q.status] || STATUS_META.todo;
+  return (
+    <div
+      data-qid={q.id}
+      style={{ height: VIRTUAL_ROW_HEIGHT }}
+      onClick={() => onSelect(q.id)}
+      className={`box-border px-3 py-2.5 flex flex-col justify-between border-b border-slate-100 dark:border-white/5 transition-colors cursor-pointer relative ${
+        active
+          ? isKn
+            ? 'bg-violet-50/90 dark:bg-violet-500/12 border-l-[3px] border-l-violet-500'
+            : 'bg-indigo-50/90 dark:bg-indigo-500/12 border-l-[3px] border-l-indigo-500'
+          : 'hover:bg-slate-50 dark:hover:bg-slate-800/45'
+      }`}
+    >
+      <div className="flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
+          <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-300 shrink-0">
+            #{q.id}
+          </span>
+          {isKn ? (
+            <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 border border-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:border-violet-500/30 shrink-0">
+              <BookMarked className="w-2.5 h-2.5" />
+              知识点
+            </span>
+          ) : (
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-md border truncate max-w-[140px] ${getCompanyBadgeClass(
+                q.company
+              )}`}
+            >
+              {q.company}
+              {q.interview_round ? ` · ${q.interview_round}` : ''}
+            </span>
+          )}
+          <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300 truncate">
+            {q.category}
+          </span>
+        </div>
+        <button
+          onClick={(e) => onToggleStar(q.id, q.is_starred, e)}
+          className="text-slate-400 hover:text-amber-500 transition p-0.5 cursor-pointer shrink-0"
+        >
+          <Star
+            className={`w-3.5 h-3.5 ${
+              q.is_starred ? 'fill-amber-400 text-amber-500' : ''
+            }`}
+          />
+        </button>
+      </div>
+
+      <p className="text-[13px] font-medium text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 my-0.5">
+        {q.question_text}
+      </p>
+
+      <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <div className="flex items-center gap-1.5 truncate">
+          <span className="inline-flex items-center gap-1 shrink-0">
+            <Calendar className="w-3 h-3 text-slate-400" />
+            {q.question_date || '未知'}
+          </span>
+          {q.knowledge_tags.slice(0, 2).map((tag) => (
+            <span
+              key={tag}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleTag(tag);
+              }}
+              className={`px-1.5 py-0.2 rounded truncate max-w-[92px] hover:underline ${
+                selectedTag === tag
+                  ? 'bg-orange-100 text-orange-800 dark:bg-orange-500/25 dark:text-orange-200 font-medium'
+                  : 'bg-slate-100 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400'
+              }`}
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          {isKn ? (
+            <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-300/90">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+              <span>已结构化</span>
+            </span>
+          ) : (
+            <>
+              {q.has_author_reference && (
+                <span
+                  className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+                  title="原帖含作者参考回答"
+                >
+                  <Bookmark className="w-2.5 h-2.5" />
+                  参考
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1">
+                <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
+                <span>
+                  {q.status === 'review'
+                    ? '待二刷'
+                    : q.has_my_answer
+                    ? '已共创'
+                    : '待讨论'}
+                </span>
+              </span>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+});
 
 export default function App() {
   // Theme (Light / Dark)
@@ -271,6 +426,9 @@ export default function App() {
 
   const workbenchRef = useRef<HTMLDivElement | null>(null);
   const leftListScrollRef = useRef<HTMLDivElement | null>(null);
+  const centerBodyScrollRef = useRef<HTMLDivElement | null>(null);
+  const [leftScrollTop, setLeftScrollTop] = useState<number>(0);
+  const [leftViewportHeight, setLeftViewportHeight] = useState<number>(760);
   const dragStateRef = useRef<{
     which: 'left' | 'right' | null;
     startX: number;
@@ -345,9 +503,27 @@ export default function App() {
   );
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [questionSummaries, setQuestionSummaries] = useState<QuestionSummary[]>([]);
-  const [visibleQuestionsCount, setVisibleQuestionsCount] = useState<number>(
-    QUESTION_PAGE_CHUNK
-  );
+  const summariesMapRef = useRef<Map<number, QuestionSummary>>(new Map());
+
+  useEffect(() => {
+    const m = new Map<number, QuestionSummary>();
+    for (const s of questionSummaries) {
+      m.set(s.id, s);
+    }
+    summariesMapRef.current = m;
+  }, [questionSummaries]);
+
+  useEffect(() => {
+    const el = leftListScrollRef.current;
+    if (!el) return;
+    const updateHeight = () => {
+      if (el.clientHeight > 0) setLeftViewportHeight(el.clientHeight);
+    };
+    updateHeight();
+    const ro = new ResizeObserver(updateHeight);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [activeTab]);
 
   // Single selected item detail (on-demand)
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
@@ -442,7 +618,10 @@ export default function App() {
         setStats(st);
         setQuestionSummaries(summaries);
         if (!preserveSelection) {
-          setVisibleQuestionsCount(QUESTION_PAGE_CHUNK);
+          setLeftScrollTop(0);
+          if (leftListScrollRef.current) {
+            leftListScrollRef.current.scrollTop = 0;
+          }
         }
 
         if (summaries.length > 0) {
@@ -495,7 +674,6 @@ export default function App() {
       loadSourcesList();
       return;
     }
-    setVisibleQuestionsCount(QUESTION_PAGE_CHUNK);
     const timer = setTimeout(() => {
       loadDirectorySummaries(false);
     }, 70);
@@ -541,24 +719,34 @@ export default function App() {
     return () => window.removeEventListener('focus', onWindowFocus);
   }, [activeTab, selectedQuestionId, editingAnswer, loadDirectorySummaries, loadSourcesList]);
 
-  // On-Demand Single-Item Detail Loader
+  // On-Demand Single-Item Detail Loader (with 0ms Optimistic Instant Switch!)
   useEffect(() => {
     if (!selectedQuestionId) {
       setSelectedQuestion(null);
+      setDetailLoading(false);
       return;
     }
 
     setEditingAnswer(false);
     setShowAuthorRef(false);
     setShowSourceDesc(false);
+    centerBodyScrollRef.current?.scrollTo({ top: 0 });
 
     const cached = detailCacheRef.current.get(selectedQuestionId);
     if (cached) {
       setSelectedQuestion(cached);
+      setDetailLoading(false);
+      return;
+    }
+
+    // 0ms 乐观渲染：立即用内存目录索引展示题号、公司、题干、分类与标签，消除等待感
+    const optimisticSummary = summariesMapRef.current.get(selectedQuestionId);
+    if (optimisticSummary) {
+      setSelectedQuestion(summaryToOptimisticQuestion(optimisticSummary));
     }
 
     const controller = new AbortController();
-    setDetailLoading(!cached);
+    setDetailLoading(true);
 
     fetchQuestionDetail(selectedQuestionId, controller.signal)
       .then((detail) => {
@@ -593,43 +781,53 @@ export default function App() {
     }
   }, [selectedQuestion?.id, selectedQuestion?.source_media_files?.length]);
 
-  // Random Question Picker (随机一题)
-  const handlePickRandomQuestion = useCallback(() => {
-    if (questionSummaries.length === 0) return;
-    const pool =
-      questionSummaries.length > 1
-        ? questionSummaries.filter((q) => q.id !== selectedQuestionId)
-        : questionSummaries;
-    const chosenIdxInAll = questionSummaries.findIndex(
-      (q) => q.id === pool[Math.floor(Math.random() * pool.length)].id
-    );
-    if (chosenIdxInAll < 0) return;
-    const chosen = questionSummaries[chosenIdxInAll];
+  // O(1) Virtual List Scroll Helper (短距离平滑，长距离瞬时跳转零掉帧)
+  const scrollLeftIndexIntoView = useCallback((idx: number) => {
+    const container = leftListScrollRef.current;
+    if (!container || idx < 0) return;
+    const itemTop = idx * VIRTUAL_ROW_HEIGHT;
+    const itemBottom = itemTop + VIRTUAL_ROW_HEIGHT;
+    const viewTop = container.scrollTop;
+    const viewBottom = viewTop + container.clientHeight;
+    if (itemTop >= viewTop && itemBottom <= viewBottom) return;
 
-    // Ensure chosen item is within visible progressive slice so we can scroll to it
-    if (chosenIdxInAll >= visibleQuestionsCount) {
-      setVisibleQuestionsCount(
-        Math.min(
-          questionSummaries.length,
-          Math.ceil((chosenIdxInAll + 1) / QUESTION_PAGE_CHUNK) * QUESTION_PAGE_CHUNK
-        )
-      );
+    const centeredTop = Math.max(
+      0,
+      itemTop - Math.max(0, (container.clientHeight - VIRTUAL_ROW_HEIGHT) / 2)
+    );
+    const distance = Math.abs(centeredTop - viewTop);
+    container.scrollTo({
+      top: centeredTop,
+      behavior: distance <= VIRTUAL_ROW_HEIGHT * 6 ? 'smooth' : 'auto',
+    });
+    setLeftScrollTop(centeredTop);
+  }, []);
+
+  // Random Question Picker (随机一题 — 0ms O(1) 虚拟定位 + 乐观弹题)
+  const handlePickRandomQuestion = useCallback(() => {
+    const len = questionSummaries.length;
+    if (len === 0) return;
+    let chosenIdx = Math.floor(Math.random() * len);
+    if (len > 1 && questionSummaries[chosenIdx].id === selectedQuestionId) {
+      chosenIdx = (chosenIdx + 1 + Math.floor(Math.random() * (len - 1))) % len;
     }
+    const chosen = questionSummaries[chosenIdx];
+
+    // 同步乐观更新中间栏，点击同一帧直接弹出新题题干！
+    const cached = detailCacheRef.current.get(chosen.id);
+    setSelectedQuestion(cached ?? summaryToOptimisticQuestion(chosen));
     setSelectedQuestionId(chosen.id);
+
     if (blindMode) {
       setRevealedIds((prev) => {
+        if (!prev.has(chosen.id)) return prev;
         const next = new Set(prev);
         next.delete(chosen.id);
         return next;
       });
     }
-    setTimeout(() => {
-      const el = leftListScrollRef.current?.querySelector(
-        `[data-qid="${chosen.id}"]`
-      );
-      el?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }, 50);
-  }, [questionSummaries, selectedQuestionId, visibleQuestionsCount, blindMode]);
+    scrollLeftIndexIntoView(chosenIdx);
+  }, [questionSummaries, selectedQuestionId, blindMode, scrollLeftIndexIntoView]);
 
   const toggleRevealCurrent = useCallback(() => {
     if (!selectedQuestionId) return;
@@ -688,30 +886,21 @@ export default function App() {
         e.preventDefault();
         const idx = questionSummaries.findIndex((q) => q.id === selectedQuestionId);
         if (idx >= 0 && idx + 1 < questionSummaries.length) {
-          const nextId = questionSummaries[idx + 1].id;
-          if (idx + 1 >= visibleQuestionsCount) {
-            setVisibleQuestionsCount((v) =>
-              Math.min(v + QUESTION_PAGE_CHUNK, questionSummaries.length)
-            );
-          }
-          setSelectedQuestionId(nextId);
-          setTimeout(() => {
-            leftListScrollRef.current
-              ?.querySelector(`[data-qid="${nextId}"]`)
-              ?.scrollIntoView({ block: 'nearest' });
-          }, 30);
+          const nextItem = questionSummaries[idx + 1];
+          const cached = detailCacheRef.current.get(nextItem.id);
+          setSelectedQuestion(cached ?? summaryToOptimisticQuestion(nextItem));
+          setSelectedQuestionId(nextItem.id);
+          scrollLeftIndexIntoView(idx + 1);
         }
       } else if (e.key === 'k' || e.key === 'K') {
         e.preventDefault();
         const idx = questionSummaries.findIndex((q) => q.id === selectedQuestionId);
         if (idx > 0) {
-          const prevId = questionSummaries[idx - 1].id;
-          setSelectedQuestionId(prevId);
-          setTimeout(() => {
-            leftListScrollRef.current
-              ?.querySelector(`[data-qid="${prevId}"]`)
-              ?.scrollIntoView({ block: 'nearest' });
-          }, 30);
+          const prevItem = questionSummaries[idx - 1];
+          const cached = detailCacheRef.current.get(prevItem.id);
+          setSelectedQuestion(cached ?? summaryToOptimisticQuestion(prevItem));
+          setSelectedQuestionId(prevItem.id);
+          scrollLeftIndexIntoView(idx - 1);
         }
       }
     };
@@ -723,26 +912,18 @@ export default function App() {
     selectedQuestion,
     selectedQuestionId,
     questionSummaries,
-    visibleQuestionsCount,
     lightboxUrl,
     previewSource,
     showAddUrlModal,
     handlePickRandomQuestion,
     toggleRevealCurrent,
+    scrollLeftIndexIntoView,
   ]);
 
-  // Progressive scroll handler for Left Question List
-  const handleQuestionListScroll = (e: React.UIEvent<HTMLDivElement>) => {
-    const el = e.currentTarget;
-    if (
-      visibleQuestionsCount < questionSummaries.length &&
-      el.scrollTop + el.clientHeight >= el.scrollHeight - 240
-    ) {
-      setVisibleQuestionsCount((prev) =>
-        Math.min(prev + QUESTION_PAGE_CHUNK, questionSummaries.length)
-      );
-    }
-  };
+  // Virtual scroll handler for Left Question List
+  const handleQuestionListScroll = useCallback((e: React.UIEvent<HTMLDivElement>) => {
+    setLeftScrollTop(e.currentTarget.scrollTop);
+  }, []);
 
   // Progressive scroll observer for Sources Grid
   const sourcesScrollRef = useRef<HTMLDivElement | null>(null);
@@ -769,10 +950,37 @@ export default function App() {
     return () => obs.disconnect();
   }, [activeTab, visibleSourcesCount, sourceSummaries.length]);
 
-  const visibleQuestions = useMemo(
-    () => questionSummaries.slice(0, visibleQuestionsCount),
-    [questionSummaries, visibleQuestionsCount]
+  const totalVirtualHeight = questionSummaries.length * VIRTUAL_ROW_HEIGHT;
+  const virtualStartIdx = Math.max(
+    0,
+    Math.floor(leftScrollTop / VIRTUAL_ROW_HEIGHT) - VIRTUAL_OVERSCAN
   );
+  const virtualEndIdx = Math.min(
+    questionSummaries.length,
+    Math.ceil((leftScrollTop + leftViewportHeight) / VIRTUAL_ROW_HEIGHT) +
+      VIRTUAL_OVERSCAN
+  );
+  const virtualTopOffset = virtualStartIdx * VIRTUAL_ROW_HEIGHT;
+
+  const visibleQuestions = useMemo(
+    () => questionSummaries.slice(virtualStartIdx, virtualEndIdx),
+    [questionSummaries, virtualStartIdx, virtualEndIdx]
+  );
+
+  const handleSelectQuestionFromRow = useCallback((id: number) => {
+    const cached = detailCacheRef.current.get(id);
+    const sum = summariesMapRef.current.get(id);
+    if (cached) {
+      setSelectedQuestion(cached);
+    } else if (sum) {
+      setSelectedQuestion(summaryToOptimisticQuestion(sum));
+    }
+    setSelectedQuestionId(id);
+  }, []);
+
+  const handleToggleTagFromRow = useCallback((tag: string) => {
+    setSelectedTag((prev) => (prev === tag ? '' : tag));
+  }, []);
 
   const visibleSources = useMemo(
     () => sourceSummaries.slice(0, visibleSourcesCount),
@@ -874,15 +1082,14 @@ export default function App() {
     refreshStatsOnly().catch(() => {});
   };
 
-  const handleToggleStarSummary = async (
-    id: number,
-    currentStarred: boolean,
-    e?: React.MouseEvent
-  ) => {
-    if (e) e.stopPropagation();
-    const updated = await patchQuestion(id, { is_starred: !currentStarred });
-    syncUpdatedQuestionState(updated);
-  };
+  const handleToggleStarSummary = useCallback(
+    async (id: number, currentStarred: boolean, e?: React.MouseEvent) => {
+      if (e) e.stopPropagation();
+      const updated = await patchQuestion(id, { is_starred: !currentStarred });
+      syncUpdatedQuestionState(updated);
+    },
+    [selectedQuestionId, refreshStatsOnly]
+  );
 
   const handleStatusChange = async (q: Question, status: QuestionStatus) => {
     const updated = await patchQuestion(q.id, { status });
@@ -1734,138 +1941,34 @@ export default function App() {
               <div
                 ref={leftListScrollRef}
                 onScroll={handleQuestionListScroll}
-                className="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-100 dark:divide-white/5"
+                className="flex-1 min-h-0 overflow-y-auto"
               >
                 {questionSummaries.length === 0 ? (
                   <div className="p-10 text-center text-slate-400 text-xs">
                     {loading ? '正在加载目录索引...' : '当前筛选条件下暂无匹配记录'}
                   </div>
                 ) : (
-                  <>
-                    {visibleQuestions.map((q) => {
-                      const active = q.id === selectedQuestionId;
-                      const isKn = q.item_type === 'knowledge';
-                      const st = STATUS_META[q.status] || STATUS_META.todo;
-                      return (
-                        <div
+                  <div
+                    style={{ height: totalVirtualHeight }}
+                    className="relative w-full"
+                  >
+                    <div
+                      style={{ transform: `translateY(${virtualTopOffset}px)` }}
+                      className="w-full"
+                    >
+                      {visibleQuestions.map((q) => (
+                        <QuestionSummaryRow
                           key={q.id}
-                          data-qid={q.id}
-                          onClick={() => setSelectedQuestionId(q.id)}
-                          className={`p-3 transition cursor-pointer relative ${
-                            active
-                              ? isKn
-                                ? 'bg-violet-50/90 dark:bg-violet-500/12 border-l-[3px] border-l-violet-500'
-                                : 'bg-indigo-50/90 dark:bg-indigo-500/12 border-l-[3px] border-l-indigo-500'
-                              : 'hover:bg-slate-50 dark:hover:bg-slate-800/45'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2 mb-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                              <span className="text-xs font-mono font-bold text-indigo-600 dark:text-indigo-300">
-                                #{q.id}
-                              </span>
-                              {isKn ? (
-                                <span className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-violet-100 text-violet-700 border border-violet-200 dark:bg-violet-500/20 dark:text-violet-300 dark:border-violet-500/30">
-                                  <BookMarked className="w-2.5 h-2.5" />
-                                  知识点
-                                </span>
-                              ) : (
-                                <span
-                                  className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${getCompanyBadgeClass(
-                                    q.company
-                                  )}`}
-                                >
-                                  {q.company}
-                                  {q.interview_round ? ` · ${q.interview_round}` : ''}
-                                </span>
-                              )}
-                              <span className="text-[11px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                                {q.category}
-                              </span>
-                            </div>
-                            <button
-                              onClick={(e) =>
-                                handleToggleStarSummary(q.id, q.is_starred, e)
-                              }
-                              className="text-slate-400 hover:text-amber-500 transition p-0.5 cursor-pointer"
-                            >
-                              <Star
-                                className={`w-3.5 h-3.5 ${
-                                  q.is_starred ? 'fill-amber-400 text-amber-500' : ''
-                                }`}
-                              />
-                            </button>
-                          </div>
-
-                          <p className="text-[13px] font-medium text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 mb-1.5">
-                            {q.question_text}
-                          </p>
-
-                          <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                            <div className="flex items-center gap-1.5 truncate">
-                              <span className="inline-flex items-center gap-1 shrink-0">
-                                <Calendar className="w-3 h-3 text-slate-400" />
-                                {q.question_date || '未知'}
-                              </span>
-                              {q.knowledge_tags.slice(0, 2).map((tag) => (
-                                <span
-                                  key={tag}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setSelectedTag((prev) => (prev === tag ? '' : tag));
-                                  }}
-                                  className={`px-1.5 py-0.2 rounded truncate max-w-[92px] hover:underline ${
-                                    selectedTag === tag
-                                      ? 'bg-orange-100 text-orange-800 dark:bg-orange-500/25 dark:text-orange-200 font-medium'
-                                      : 'bg-slate-100 text-slate-600 dark:bg-slate-800/80 dark:text-slate-400'
-                                  }`}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              {isKn ? (
-                                <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-300/90">
-                                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
-                                  <span>已结构化</span>
-                                </span>
-                              ) : (
-                                <>
-                                  {q.has_author_reference && (
-                                    <span
-                                      className="inline-flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300"
-                                      title="原帖含作者参考回答"
-                                    >
-                                      <Bookmark className="w-2.5 h-2.5" />
-                                      参考
-                                    </span>
-                                  )}
-                                  <span className="inline-flex items-center gap-1">
-                                    <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
-                                    <span>
-                                      {q.status === 'review'
-                                        ? '待二刷'
-                                        : q.has_my_answer
-                                        ? '已共创'
-                                        : '待讨论'}
-                                    </span>
-                                  </span>
-                                </>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                    {visibleQuestionsCount < questionSummaries.length && (
-                      <div className="p-3 text-center text-[11px] text-slate-400">
-                        已显示 {visibleQuestionsCount} / {questionSummaries.length}{' '}
-                        条，继续下滑自动加载更多...
-                      </div>
-                    )}
-                  </>
+                          q={q}
+                          active={q.id === selectedQuestionId}
+                          selectedTag={selectedTag}
+                          onSelect={handleSelectQuestionFromRow}
+                          onToggleTag={handleToggleTagFromRow}
+                          onToggleStar={handleToggleStarSummary}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 )}
               </div>
             </div>
@@ -2053,7 +2156,10 @@ export default function App() {
                   </div>
 
                   {/* Independent Scrollable Body inside Center Card */}
-                  <div className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4">
+                  <div
+                    ref={centerBodyScrollRef}
+                    className="flex-1 min-h-0 overflow-y-auto p-5 flex flex-col gap-4"
+                  >
                     <div>
                       <div className="flex items-center gap-2.5 text-xs text-slate-500 dark:text-slate-400 mb-2">
                         <span className="inline-flex items-center gap-1">
@@ -2174,6 +2280,11 @@ export default function App() {
                                 {savingAnswer ? '保存中...' : '保存知识笔记'}
                               </button>
                             </div>
+                          </div>
+                        ) : detailLoading && !knowledgeBody ? (
+                          <div className="py-10 flex items-center justify-center gap-2 text-xs text-slate-400">
+                            <Loader2 className="w-4 h-4 animate-spin text-violet-500" />
+                            <span>正在加载结构化知识正文...</span>
                           </div>
                         ) : (
                           <div className="markdown-body text-sm">
@@ -2375,6 +2486,13 @@ export default function App() {
                                   </div>
                                 </div>
                               )}
+                            </div>
+                          ) : detailLoading &&
+                            !selectedQuestion.my_answer &&
+                            summariesMapRef.current.get(selectedQuestion.id)?.has_my_answer ? (
+                            <div className="py-8 flex items-center justify-center gap-2 text-xs text-slate-400">
+                              <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                              <span>正在加载你的共创笔记...</span>
                             </div>
                           ) : (
                             <div className="rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-white/80 dark:bg-slate-900/50 p-5 text-center">
@@ -2578,6 +2696,11 @@ export default function App() {
                             </button>
                           </>
                         )}
+                      </div>
+                    ) : detailLoading ? (
+                      <div className="rounded-xl bg-slate-100/80 dark:bg-slate-900/60 border border-slate-200 dark:border-white/10 min-h-[260px] flex items-center justify-center gap-2 text-xs text-slate-400 animate-pulse">
+                        <Loader2 className="w-4 h-4 animate-spin text-indigo-500" />
+                        <span>正在加载原帖图文/视频...</span>
                       </div>
                     ) : (
                       <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-white/10 p-8 text-center text-xs text-slate-400">
