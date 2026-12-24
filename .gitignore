@@ -1,5 +1,8 @@
 # Auth & Cookies (NEVER commit!)
 .auth/
+.env
+.env.*
+!.env.example
 *.cookie
 cookies.json
 cookies.txt

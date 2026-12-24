@@ -18,6 +18,7 @@ import {
   ChevronUp,
   Clock,
   Copy,
+  Download,
   Edit3,
   ExternalLink,
   Eye,
@@ -34,6 +35,7 @@ import {
   LayoutGrid,
   Link2,
   Loader2,
+  Lock,
   Maximize2,
   MessageSquare,
   MessageSquarePlus,
@@ -45,7 +47,9 @@ import {
   RotateCcw,
   RotateCw,
   Search,
+  Share,
   Shuffle,
+  Smartphone,
   Sparkles,
   Star,
   Sun,
@@ -56,16 +60,20 @@ import {
 } from 'lucide-react';
 import {
   addSourceByUrl,
+  checkAuthSession,
   deleteQuestionById,
   fetchQuestionDetail,
   fetchQuestionSummaries,
   fetchSourceDetail,
   fetchSourceSummaries,
   fetchStats,
+  logoutSession,
   patchQuestion,
   purgeSourceQuestions,
   putAnswer,
 } from './api';
+import LockScreen from './LockScreen';
+import MobileWorkspace from './MobileWorkspace';
 import type {
   DashboardStats,
   Question,
@@ -350,7 +358,68 @@ const QuestionSummaryRow = React.memo(function QuestionSummaryRow({
 });
 
 export default function App() {
-  // Theme (Light / Dark)
+  // Single-Password Gate State
+  const [authState, setAuthState] = useState<'checking' | 'locked' | 'authenticated'>(
+    'checking'
+  );
+
+  // Responsive Viewport Mode (< 1024px renders Native Mobile/PWA Dual-Layer UI)
+  const [isMobileViewport, setIsMobileViewport] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(max-width: 1023px)').matches
+      : false
+  );
+  const [mobileView, setMobileView] = useState<'list' | 'detail'>('list');
+
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 1023px)');
+    const handler = (e: MediaQueryListEvent) => setIsMobileViewport(e.matches);
+    setIsMobileViewport(mq.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
+
+  // PWA Install Prompt & Standalone Detection
+  const [deferredInstallPrompt, setDeferredInstallPrompt] = useState<any>(null);
+  const [isStandalonePwa, setIsStandalonePwa] = useState<boolean>(() =>
+    typeof window !== 'undefined'
+      ? window.matchMedia('(display-mode: standalone)').matches ||
+        Boolean((window.navigator as any).standalone)
+      : false
+  );
+  const [showPwaGuideModal, setShowPwaGuideModal] = useState<boolean>(false);
+
+  useEffect(() => {
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setDeferredInstallPrompt(e);
+    };
+    const onAppInstalled = () => {
+      setDeferredInstallPrompt(null);
+      setIsStandalonePwa(true);
+      setShowPwaGuideModal(false);
+    };
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
+    };
+  }, []);
+
+  const handleTriggerInstallPwa = useCallback(async () => {
+    if (deferredInstallPrompt) {
+      deferredInstallPrompt.prompt();
+      const choice = await deferredInstallPrompt.userChoice.catch(() => null);
+      if (choice?.outcome === 'accepted') {
+        setDeferredInstallPrompt(null);
+      }
+      return;
+    }
+    setShowPwaGuideModal(true);
+  }, [deferredInstallPrompt]);
+
+  // Theme (Light / Dark) + Dynamic Mobile Status Bar theme-color Sync
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
     const saved = localStorage.getItem('iskill_theme');
     return saved === 'light' || saved === 'dark' ? saved : 'dark';
@@ -359,7 +428,23 @@ export default function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('dark', theme === 'dark');
     localStorage.setItem('iskill_theme', theme);
+    const metaTheme = document.getElementById('iskill-theme-color');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#020617' : '#f1f5f9');
+    }
   }, [theme]);
+
+  // Initial Auth Session Check & Global 401 Interceptor
+  useEffect(() => {
+    checkAuthSession().then((ok) => {
+      setAuthState(ok ? 'authenticated' : 'locked');
+    });
+    const onUnauthorized = () => {
+      setAuthState('locked');
+    };
+    window.addEventListener('iskill:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('iskill:unauthorized', onUnauthorized);
+  }, []);
 
   // Blind Recall Mode (二刷盲测)
   const [blindMode, setBlindMode] = useState<boolean>(
@@ -523,7 +608,7 @@ export default function App() {
     const ro = new ResizeObserver(updateHeight);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [activeTab]);
+  }, [activeTab, authState, isMobileViewport, mobileView]);
 
   // Single selected item detail (on-demand)
   const [selectedQuestionId, setSelectedQuestionId] = useState<number | null>(null);
@@ -670,6 +755,7 @@ export default function App() {
   }, [currentItemTypeFilter, sourceStatusFilter]);
 
   useEffect(() => {
+    if (authState !== 'authenticated') return;
     if (activeTab === 'sources') {
       loadSourcesList();
       return;
@@ -679,6 +765,7 @@ export default function App() {
     }, 70);
     return () => clearTimeout(timer);
   }, [
+    authState,
     activeTab,
     selectedCompany,
     selectedCategory,
@@ -691,13 +778,15 @@ export default function App() {
   ]);
 
   useEffect(() => {
+    if (authState !== 'authenticated') return;
     if (activeTab === 'sources') {
       loadSourcesList();
     }
-  }, [sourceStatusFilter]);
+  }, [authState, sourceStatusFilter]);
 
   // Auto silent refresh when user returns from Agent terminal/GUI to Browser window!
   useEffect(() => {
+    if (authState !== 'authenticated') return;
     const onWindowFocus = () => {
       if (editingAnswer) return;
       if (selectedQuestionId) {
@@ -717,10 +806,18 @@ export default function App() {
     };
     window.addEventListener('focus', onWindowFocus);
     return () => window.removeEventListener('focus', onWindowFocus);
-  }, [activeTab, selectedQuestionId, editingAnswer, loadDirectorySummaries, loadSourcesList]);
+  }, [
+    authState,
+    activeTab,
+    selectedQuestionId,
+    editingAnswer,
+    loadDirectorySummaries,
+    loadSourcesList,
+  ]);
 
   // On-Demand Single-Item Detail Loader (with 0ms Optimistic Instant Switch!)
   useEffect(() => {
+    if (authState !== 'authenticated') return;
     if (!selectedQuestionId) {
       setSelectedQuestion(null);
       setDetailLoading(false);
@@ -997,6 +1094,33 @@ export default function App() {
       setSelectedQuestion(summaryToOptimisticQuestion(sum));
     }
     setSelectedQuestionId(id);
+    setMobileView('detail');
+  }, []);
+
+  const handleStepMobileQuestion = useCallback(
+    (delta: -1 | 1) => {
+      const idx = questionSummaries.findIndex((q) => q.id === selectedQuestionId);
+      const nextIdx = idx + delta;
+      if (idx < 0 || nextIdx < 0 || nextIdx >= questionSummaries.length) return;
+      const item = questionSummaries[nextIdx];
+      const cached = detailCacheRef.current.get(item.id);
+      setSelectedQuestion(cached ?? summaryToOptimisticQuestion(item));
+      setSelectedQuestionId(item.id);
+      scrollLeftIndexIntoView(nextIdx);
+    },
+    [questionSummaries, selectedQuestionId, scrollLeftIndexIntoView]
+  );
+
+  const handleLockLogout = useCallback(async () => {
+    await logoutSession();
+    detailCacheRef.current.clear();
+    setStats(null);
+    setQuestionSummaries([]);
+    setSelectedQuestionId(null);
+    setSelectedQuestion(null);
+    setSourceSummaries([]);
+    setMobileView('list');
+    setAuthState('locked');
   }, []);
 
   const handleToggleTagFromRow = useCallback((tag: string) => {
@@ -1256,13 +1380,215 @@ export default function App() {
       ? knowledgeTotal
       : stats?.questions.total ?? 0;
 
-  return (
-    <div className="h-screen overflow-hidden flex flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
-      {/* Subtle Top Ambient Gradient (Dark Mode) */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 h-48 hidden dark:block bg-gradient-to-b from-indigo-950/30 via-slate-950/10 to-transparent" />
+  const pwaInstallGuideModal = showPwaGuideModal ? (
+    <div
+      onClick={() => setShowPwaGuideModal(false)}
+      className="fixed inset-0 z-50 bg-black/65 backdrop-blur-xs flex items-center justify-center p-4"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/15 rounded-3xl max-w-sm w-full p-5 shadow-2xl"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <div className="flex items-center gap-2">
+            <Smartphone className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+              安装 InterviewSkills 到主屏幕
+            </h3>
+          </div>
+          <button
+            onClick={() => setShowPwaGuideModal(false)}
+            className="text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
 
-      {/* Top Navigation Header */}
-      <header className="shrink-0 z-30 border-b border-slate-200/90 dark:border-white/10 bg-white/90 dark:bg-slate-950/85 backdrop-blur-xl">
+        <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/75 border border-slate-200/80 dark:border-white/10">
+            <div className="font-semibold text-slate-900 dark:text-white mb-1 flex items-center gap-1.5">
+              <Share className="w-3.5 h-3.5 text-indigo-500" />
+              iPhone / iPad (Safari 浏览器)
+            </div>
+            <p>
+              点击底部工具栏的 <strong>「分享」</strong> 按钮，向下滑动选择{' '}
+              <strong>「添加到主屏幕」</strong>，即可获得全屏原生级刷题体验。
+            </p>
+          </div>
+
+          <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/75 border border-slate-200/80 dark:border-white/10">
+            <div className="font-semibold text-slate-900 dark:text-white mb-1 flex items-center gap-1.5">
+              <Download className="w-3.5 h-3.5 text-cyan-500" />
+              Android / 桌面 Chrome & Edge
+            </div>
+            <p>
+              点击浏览器地址栏右侧的 <strong>「安装应用」</strong> 图标（或右上角菜单{' '}
+              <strong>「添加到主屏幕 / 安装应用」</strong>）即可独立窗口运行。
+            </p>
+          </div>
+        </div>
+
+        <button
+          onClick={() => setShowPwaGuideModal(false)}
+          className="mt-4 w-full py-2.5 rounded-xl text-xs font-semibold bg-indigo-600 text-white cursor-pointer"
+        >
+          我知道了
+        </button>
+      </div>
+    </div>
+  ) : null;
+
+  if (authState === 'checking') {
+    return (
+      <div className="h-[100dvh] w-full flex flex-col items-center justify-center gap-3 bg-slate-100 text-slate-600 dark:bg-slate-950 dark:text-slate-300">
+        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center shadow-md shadow-indigo-500/20">
+          <Sparkles className="w-5 h-5 text-white" />
+        </div>
+        <div className="flex items-center gap-2 text-xs">
+          <Loader2 className="w-3.5 h-3.5 animate-spin text-indigo-500" />
+          <span>正在校验访问口令会话...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (authState === 'locked') {
+    return (
+      <>
+        <LockScreen
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onUnlocked={() => setAuthState('authenticated')}
+          canInstallPwa={!isStandalonePwa}
+          onInstallPwa={handleTriggerInstallPwa}
+        />
+        {pwaInstallGuideModal}
+      </>
+    );
+  }
+
+  return (
+    <div className="h-[100dvh] overflow-hidden flex flex-col bg-slate-100 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors">
+      {isMobileViewport ? (
+        <MobileWorkspace
+          theme={theme}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onLockLogout={handleLockLogout}
+          canInstallPwa={!isStandalonePwa}
+          onInstallPwa={handleTriggerInstallPwa}
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          mobileView={mobileView}
+          setMobileView={setMobileView}
+          stats={stats}
+          loading={loading}
+          onRefresh={() => {
+            detailCacheRef.current.clear();
+            if (activeTab === 'sources') {
+              loadSourcesList();
+            } else {
+              loadDirectorySummaries(true);
+            }
+          }}
+          blindMode={blindMode}
+          setBlindMode={setBlindMode}
+          isCurrentRevealed={isCurrentRevealed}
+          onToggleRevealCurrent={toggleRevealCurrent}
+          capsuleMode={capsuleMode}
+          setCapsuleMode={setCapsuleMode}
+          selectedCompany={selectedCompany}
+          setSelectedCompany={setSelectedCompany}
+          selectedCategory={selectedCategory}
+          setSelectedCategory={setSelectedCategory}
+          selectedTag={selectedTag}
+          setSelectedTag={setSelectedTag}
+          selectedSourceId={selectedSourceId}
+          setSelectedSourceId={setSelectedSourceId}
+          selectedStatus={selectedStatus}
+          setSelectedStatus={setSelectedStatus}
+          starredOnly={starredOnly}
+          setStarredOnly={setStarredOnly}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          sortBy={sortBy}
+          setSortBy={setSortBy}
+          hasActiveFilter={hasActiveFilter}
+          onResetAllFilters={resetAllFilters}
+          questionSummaries={questionSummaries}
+          visibleQuestions={visibleQuestions}
+          totalVirtualHeight={totalVirtualHeight}
+          virtualTopOffset={virtualTopOffset}
+          leftListScrollRef={leftListScrollRef}
+          onQuestionListScroll={handleQuestionListScroll}
+          renderSummaryRow={(q) => (
+            <QuestionSummaryRow
+              key={q.id}
+              q={q}
+              active={q.id === selectedQuestionId}
+              selectedTag={selectedTag}
+              onSelect={handleSelectQuestionFromRow}
+              onToggleTag={handleToggleTagFromRow}
+              onToggleStar={handleToggleStarSummary}
+            />
+          )}
+          selectedQuestionId={selectedQuestionId}
+          selectedQuestion={selectedQuestion}
+          detailLoading={detailLoading}
+          hasCachedOrSummaryAnswer={Boolean(
+            selectedQuestion &&
+              summariesMapRef.current.get(selectedQuestion.id)?.has_my_answer
+          )}
+          onPickRandom={handlePickRandomQuestion}
+          onStepQuestion={handleStepMobileQuestion}
+          onToggleStar={handleToggleStarSummary}
+          onStatusChange={handleStatusChange}
+          onConvertItemType={handleConvertItemType}
+          onDeleteQuestion={handleDeleteCurrentQuestion}
+          editingAnswer={editingAnswer}
+          setEditingAnswer={setEditingAnswer}
+          draftAnswer={draftAnswer}
+          setDraftAnswer={setDraftAnswer}
+          draftNotes={draftNotes}
+          setDraftNotes={setDraftNotes}
+          savingAnswer={savingAnswer}
+          onStartEditAnswer={handleStartEditAnswer}
+          onSaveAnswer={handleSaveAnswer}
+          copiedId={copiedId}
+          onCopyText={copyText}
+          buildAgentDiscussPrompt={buildAgentDiscussPrompt}
+          buildReanalyzeKnowledgePrompt={buildReanalyzeKnowledgePrompt}
+          activeMediaIdx={activeMediaIdx}
+          setActiveMediaIdx={setActiveMediaIdx}
+          showAuthorRef={showAuthorRef}
+          setShowAuthorRef={setShowAuthorRef}
+          showSourceDesc={showSourceDesc}
+          setShowSourceDesc={setShowSourceDesc}
+          onOpenLightbox={(url) => setLightboxUrl(url)}
+          onOpenAddUrlModal={() => {
+            setAddSourceFeedback(null);
+            setShowAddUrlModal(true);
+          }}
+          onOpenSourcePreview={handleOpenSourcePreview}
+          sourceSummaries={sourceSummaries}
+          visibleSources={visibleSources}
+          visibleSourcesCount={visibleSourcesCount}
+          sourceStatusFilter={sourceStatusFilter}
+          setSourceStatusFilter={setSourceStatusFilter}
+          sourcesScrollRef={sourcesScrollRef}
+          sourcesSentinelRef={sourcesSentinelRef}
+          getCompanyBadgeClass={getCompanyBadgeClass}
+          statusMeta={STATUS_META}
+          renderLazyImage={(src, alt, cls) => (
+            <ViewportLazyImage src={src} alt={alt} className={cls} />
+          )}
+        />
+      ) : (
+        <>
+          {/* Subtle Top Ambient Gradient (Dark Mode) */}
+          <div className="pointer-events-none fixed inset-x-0 top-0 h-48 hidden dark:block bg-gradient-to-b from-indigo-950/30 via-slate-950/10 to-transparent" />
+
+          {/* Top Navigation Header */}
+          <header className="shrink-0 z-30 border-b border-slate-200/90 dark:border-white/10 bg-white/90 dark:bg-slate-950/85 backdrop-blur-xl">
         <div className="max-w-[1920px] mx-auto px-4 h-14 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-cyan-500 flex items-center justify-center shadow-sm shadow-indigo-500/20">
@@ -1452,6 +1778,24 @@ export default function App() {
               <RefreshCw
                 className={`w-4 h-4 ${loading ? 'animate-spin text-indigo-500' : ''}`}
               />
+            </button>
+
+            {!isStandalonePwa && (
+              <button
+                onClick={handleTriggerInstallPwa}
+                className="p-1.5 rounded-lg bg-white hover:bg-indigo-50 text-indigo-600 border border-slate-200 dark:bg-slate-900 dark:hover:bg-slate-800 dark:text-indigo-300 dark:border-white/10 transition cursor-pointer"
+                title="安装为独立桌面 / 手机 PWA 应用"
+              >
+                <Download className="w-4 h-4" />
+              </button>
+            )}
+
+            <button
+              onClick={handleLockLogout}
+              className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 dark:bg-slate-900 dark:hover:bg-rose-500/15 dark:text-slate-300 dark:hover:text-rose-300 dark:border-white/10 transition cursor-pointer"
+              title="锁定平台并退出登录"
+            >
+              <Lock className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -2934,6 +3278,8 @@ export default function App() {
           </div>
         </main>
       )}
+        </>
+      )}
 
       {/* Loading Indicator for On-Demand Source Modal */}
       {previewSourceLoading && (
@@ -3207,6 +3553,7 @@ export default function App() {
                               q.item_type === 'knowledge' ? 'knowledge' : 'question'
                             );
                             setSelectedQuestionId(q.id);
+                            setMobileView('detail');
                             setPreviewSource(null);
                           }}
                           className="px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-100 dark:hover:bg-slate-800/50 cursor-pointer"
@@ -3243,7 +3590,7 @@ export default function App() {
           <img
             src={lightboxUrl}
             alt="Zoomed original"
-            className="max-w-full max-h-[94vh] object-contain rounded-lg shadow-2xl"
+            className="max-w-full max-h-[94dvh] object-contain rounded-lg shadow-2xl"
           />
           <button
             onClick={() => setLightboxUrl(null)}
@@ -3253,6 +3600,8 @@ export default function App() {
           </button>
         </div>
       )}
+
+      {pwaInstallGuideModal}
     </div>
   );
 }

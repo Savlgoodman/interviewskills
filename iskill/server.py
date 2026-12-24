@@ -3,9 +3,9 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from pydantic import BaseModel as _PydanticBaseModel
@@ -14,6 +14,16 @@ from .auth import get_auth_status
 from .config import RAW_DIR, WEB_DIST_DIR, ensure_dirs
 from .douyin_sync import sync_single_aweme
 from .models import AnswerSaveInput, ExtractCommitBatch, QuestionUpdateInput
+from .security import (
+    COOKIE_NAME,
+    SESSION_TTL_SECONDS,
+    check_rate_limit,
+    get_password_status,
+    issue_session_token,
+    record_login_result,
+    verify_access_password,
+    verify_session_token,
+)
 
 
 class AddSourceUrlRequest(_PydanticBaseModel):
@@ -21,26 +31,130 @@ class AddSourceUrlRequest(_PydanticBaseModel):
     download_video: bool = True
 
 
+class PasswordLoginRequest(_PydanticBaseModel):
+    password: str
+
+
+PUBLIC_AUTH_PATHS = {"/api/auth/login", "/api/auth/logout", "/api/auth/check"}
+
+
+def _extract_request_token(request: Request) -> str | None:
+    cookie_tok = request.cookies.get(COOKIE_NAME)
+    if cookie_tok:
+        return cookie_tok
+    auth_header = request.headers.get("authorization", "")
+    if auth_header.lower().startswith("bearer "):
+        return auth_header[7:].strip()
+    return None
+
+
 def create_app() -> FastAPI:
     ensure_dirs()
     db.init_db()
+    # 确保访问密码存储已初始化
+    get_password_status()
 
     app = FastAPI(
         title="InterviewSkills Knowledge Base API",
         description="抖音『面试』收藏夹 × Agent 协作面试知识库后端服务",
-        version="0.1.0",
+        version="0.2.0",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
     )
 
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=[
+            "http://127.0.0.1:5173",
+            "http://localhost:5173",
+            "http://127.0.0.1:8765",
+            "http://localhost:8765",
+        ],
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
 
-    # 挂载本地下载的图文/视频归档目录
+    @app.middleware("http")
+    async def access_password_gate(request: Request, call_next):
+        """
+        全平台单密码门禁中间件：
+        除前端静态页面外壳与 /api/auth/{check,login,logout} 外，
+        未携带有效会话口令的请求一律 401 拒绝（包括全部 /api/* 数据接口与 /media/* 本地图片/视频流）。
+        """
+        path = request.url.path
+        if request.method == "OPTIONS":
+            return await call_next(request)
+
+        needs_auth = (
+            path == "/api"
+            or path.startswith("/api/")
+            or path == "/media"
+            or path.startswith("/media/")
+        ) and path not in PUBLIC_AUTH_PATHS
+
+        if needs_auth:
+            tok = _extract_request_token(request)
+            if not verify_session_token(tok):
+                return JSONResponse(
+                    status_code=401,
+                    content={
+                        "ok": False,
+                        "auth_required": True,
+                        "detail": "未授权访问：请输入平台访问密码登录后再使用。",
+                    },
+                )
+        return await call_next(request)
+
+    # 挂载本地下载的图文/视频归档目录（受上方 access_password_gate 严格保护）
     app.mount("/media", StaticFiles(directory=str(RAW_DIR)), name="media")
+
+    @app.get("/api/auth/check")
+    def api_auth_check(request: Request) -> dict[str, Any]:
+        tok = _extract_request_token(request)
+        return {"ok": True, "authenticated": verify_session_token(tok)}
+
+    @app.post("/api/auth/login")
+    def api_auth_login(
+        payload: PasswordLoginRequest, request: Request, response: Response
+    ) -> dict[str, Any]:
+        client_ip = (
+            request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+            or (request.client.host if request.client else "unknown")
+        )
+        wait_sec = check_rate_limit(client_ip)
+        if wait_sec > 0:
+            raise HTTPException(
+                status_code=429,
+                detail=f"密码连续输错次数过多，请等待 {wait_sec} 秒后再试",
+            )
+
+        if not verify_access_password(payload.password):
+            record_login_result(client_ip, False)
+            raise HTTPException(status_code=401, detail="访问密码错误，请重新输入")
+
+        record_login_result(client_ip, True)
+        token = issue_session_token()
+        is_https = (
+            request.url.scheme == "https"
+            or request.headers.get("x-forwarded-proto") == "https"
+        )
+        response.set_cookie(
+            key=COOKIE_NAME,
+            value=token,
+            max_age=SESSION_TTL_SECONDS,
+            httponly=True,
+            samesite="lax",
+            secure=is_https,
+            path="/",
+        )
+        return {"ok": True, "authenticated": True}
+
+    @app.post("/api/auth/logout")
+    def api_auth_logout(response: Response) -> dict[str, Any]:
+        response.delete_cookie(key=COOKIE_NAME, path="/")
+        return {"ok": True, "authenticated": False}
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
@@ -230,12 +344,31 @@ def create_app() -> FastAPI:
 
         @app.get("/{full_path:path}")
         def serve_spa(full_path: str):
-            candidate = WEB_DIST_DIR / full_path
-            if full_path and candidate.is_file():
+            candidate = (WEB_DIST_DIR / full_path).resolve()
+            # 防止路径穿越，确保静态文件严格位于 WEB_DIST_DIR 内
+            if (
+                full_path
+                and str(candidate).startswith(str(WEB_DIST_DIR.resolve()))
+                and candidate.is_file()
+            ):
+                if candidate.name == "sw.js":
+                    return FileResponse(
+                        str(candidate),
+                        media_type="application/javascript",
+                        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+                    )
+                if candidate.name == "manifest.webmanifest":
+                    return FileResponse(
+                        str(candidate),
+                        media_type="application/manifest+json",
+                    )
                 return FileResponse(str(candidate))
             index_html = WEB_DIST_DIR / "index.html"
             if index_html.is_file():
-                return FileResponse(str(index_html))
+                return FileResponse(
+                    str(index_html),
+                    headers={"Cache-Control": "no-cache"},
+                )
             raise HTTPException(status_code=404, detail="Frontend dist not built yet")
 
     return app

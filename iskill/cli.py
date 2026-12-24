@@ -113,6 +113,59 @@ def auth_collections(as_json: bool = typer.Option(False, "--json", help="输出 
     console.print(t)
 
 
+@auth_app.command("set-password")
+def auth_set_password(
+    password: str = typer.Argument(
+        ..., help="要设置的 Web / PWA 平台单访问密码（至少 4 位，修改后旧会话立即失效）"
+    ),
+):
+    """设置或修改 Web / PWA 平台的访问密码（无需账号，单密码保护全部接口）。"""
+    from .security import set_access_password
+
+    try:
+        res = set_access_password(password)
+    except ValueError as exc:
+        console.print(f"[red]设置失败: {exc}[/]")
+        raise typer.Exit(1)
+    console.print(
+        Panel(
+            f"[bold green]✔ 平台访问密码已更新！[/]\n"
+            f"密码哈希文件: {res['source']}（已被 Git 忽略，绝不上传仓库）\n"
+            f"更新时间: {res['updated_at']}\n"
+            f"[dim]提示：若同时配置了环境变量 ISKILL_ACCESS_PASSWORD，环境变量优先级更高。[/]",
+            title="Web / PWA 访问门禁",
+        )
+    )
+
+
+@auth_app.command("password-status")
+def auth_password_status(
+    as_json: bool = typer.Option(False, "--json", help="输出 JSON")
+):
+    """查看当前 Web / PWA 访问密码配置状态（若为首次自动生成可查看初始口令）。"""
+    from .security import get_password_status
+
+    st = get_password_status()
+    if as_json:
+        _print_json(st)
+        return
+    auto_pwd = st.get("auto_generated_plain")
+    extra = (
+        f"\n[bold yellow]首次自动生成的初始访问密码:[/] [bold cyan]{auto_pwd}[/]\n"
+        f"[dim]建议执行 `iskill auth set-password <你的新密码>` 修改为你自己的专属口令。[/]"
+        if auto_pwd
+        else "\n[green]已使用自定义密码保护（不保存明文）。[/]"
+    )
+    console.print(
+        Panel(
+            f"门禁保护: [bold green]已强制开启（未认证请求全部 401 拦截）[/]\n"
+            f"生效来源: {st['source']}\n"
+            f"更新时间: {st['updated_at']}{extra}",
+            title="Web / PWA 访问门禁状态",
+        )
+    )
+
+
 # ======================== SYNC & FETCH ========================
 
 
@@ -944,12 +997,40 @@ def snapshot_restore(
 
 @app.command("serve")
 def cmd_serve(
-    host: str = typer.Option("127.0.0.1", "--host", help="监听地址"),
+    host: str = typer.Option(
+        "127.0.0.1", "--host", help="监听地址（部署服务器/手机局域网访问可传 0.0.0.0）"
+    ),
     port: int = typer.Option(8765, "--port", "-p", help="监听端口"),
+    password: str | None = typer.Option(
+        None, "--password", help="可选：本次启动覆盖指定平台访问密码（等价于 ISKILL_ACCESS_PASSWORD）"
+    ),
     reload: bool = typer.Option(False, "--reload", help="开发热重载"),
 ):
-    """启动 InterviewSkills 本地知识库后端与 Web 前端服务。"""
+    """启动 InterviewSkills 本地知识库后端与 Web / PWA 前端服务（带单密码门禁保护）。"""
+    import os
     import socket
+    from .security import get_password_status
+
+    if password:
+        if len(password.strip()) < 4:
+            console.print("[red]--password 长度至少为 4 位[/]")
+            raise typer.Exit(1)
+        os.environ["ISKILL_ACCESS_PASSWORD"] = password.strip()
+
+    pwd_st = get_password_status()
+    if pwd_st.get("auto_generated_plain"):
+        console.print(
+            Panel(
+                f"[bold yellow]首次启动已自动开启单密码门禁！[/]\n"
+                f"初始访问密码: [bold cyan]{pwd_st['auto_generated_plain']}[/]\n"
+                f"修改密码命令: [green]iskill auth set-password \"你的密码\"[/]（或配置环境变量 ISKILL_ACCESS_PASSWORD）",
+                title="🔒 平台访问密码提示",
+            )
+        )
+    else:
+        console.print(
+            f"[cyan]🔒 单密码门禁已开启 (来源: {pwd_st['source']}) — 未认证 API 与媒体流全部拦截[/]"
+        )
 
     if not reload and host in ("127.0.0.1", "localhost"):
         sockets: list[socket.socket] = []
