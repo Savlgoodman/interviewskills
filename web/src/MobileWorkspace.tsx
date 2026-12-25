@@ -254,6 +254,28 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
   const [detailSubTab, setDetailSubTab] = useState<'content' | 'media'>('content');
   const [showFilterSheet, setShowFilterSheet] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [pendingRandomOpen, setPendingRandomOpen] = useState(false);
+
+  React.useEffect(() => {
+    if (
+      pendingRandomOpen &&
+      activeTab !== 'sources' &&
+      !loading &&
+      questionSummaries.length > 0
+    ) {
+      setPendingRandomOpen(false);
+      onPickRandom();
+      setDetailSubTab('content');
+      setMobileView('detail');
+    }
+  }, [
+    pendingRandomOpen,
+    activeTab,
+    loading,
+    questionSummaries.length,
+    onPickRandom,
+    setMobileView,
+  ]);
 
   const examTotal = stats?.questions.question_type_count ?? 0;
   const knowledgeTotal = stats?.questions.knowledge_type_count ?? 0;
@@ -1037,15 +1059,15 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
             )}
           </div>
 
-          {/* Bottom Sticky Thumb Dock: Prev / Random / Next */}
-          <footer className="shrink-0 z-30 pb-safe bg-white/92 dark:bg-slate-950/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/10">
-            <div className="px-3 py-2 grid grid-cols-12 gap-2 items-center">
+          {/* Bottom Sticky Thumb Dock: Prev / Random / Next (strict single-line flex, never wraps) */}
+          <footer className="shrink-0 z-30 pb-safe bg-white/94 dark:bg-slate-950/94 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/10">
+            <div className="px-3 py-2 flex items-center gap-2">
               <button
                 onClick={() => onStepQuestion(-1)}
                 disabled={currentIdxInList <= 0}
-                className="col-span-3 py-2.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 disabled:opacity-35 flex items-center justify-center gap-1"
+                className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 disabled:opacity-35 inline-flex items-center justify-center gap-1 cursor-pointer"
               >
-                <ChevronLeft className="w-4 h-4" />
+                <ChevronLeft className="w-4 h-4 shrink-0" />
                 <span>上一题</span>
               </button>
 
@@ -1055,10 +1077,10 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
                   onPickRandom();
                 }}
                 disabled={questionSummaries.length === 0}
-                className="col-span-6 py-2.5 rounded-xl text-xs font-semibold bg-gradient-to-r from-indigo-600 to-cyan-600 text-white shadow-sm shadow-indigo-500/20 flex items-center justify-center gap-1.5 active:scale-[0.98] transition"
+                className="flex-1 min-w-0 px-3 py-2.5 rounded-xl text-xs font-semibold whitespace-nowrap bg-indigo-600 hover:bg-indigo-500 text-white shadow-xs flex items-center justify-center gap-1.5 active:scale-[0.98] transition cursor-pointer"
               >
-                <Shuffle className="w-3.5 h-3.5" />
-                <span>随机下一题</span>
+                <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">随机下一题</span>
               </button>
 
               <button
@@ -1067,10 +1089,10 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
                   currentIdxInList < 0 ||
                   currentIdxInList + 1 >= questionSummaries.length
                 }
-                className="col-span-3 py-2.5 rounded-xl text-xs font-medium bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 disabled:opacity-35 flex items-center justify-center gap-1"
+                className="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-medium whitespace-nowrap bg-slate-100 dark:bg-slate-900 text-slate-700 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 disabled:opacity-35 inline-flex items-center justify-center gap-1 cursor-pointer"
               >
                 <span>下一题</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight className="w-4 h-4 shrink-0" />
               </button>
             </div>
           </footer>
@@ -1456,70 +1478,121 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
             </main>
           )}
 
-          {/* Native-Style Glass Bottom Tab Bar */}
-          <nav className="shrink-0 z-30 pb-safe bg-white/92 dark:bg-slate-950/92 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/10">
-            <div className="px-2 h-14 grid grid-cols-4 items-center">
+          {/* Harmonious Unified Glass Bottom Navigation Bar */}
+          <nav className="shrink-0 z-30 pb-safe bg-white/95 dark:bg-slate-950/94 backdrop-blur-xl border-t border-slate-200/85 dark:border-white/10 shadow-[0_-4px_20px_-10px_rgba(15,23,42,0.08)]">
+            <div className="px-2 h-15 grid grid-cols-4 gap-1 items-center max-w-lg mx-auto">
+              {/* Tab 1: 面试真题 */}
               <button
                 onClick={() => {
                   setActiveTab('question');
                   setMobileView('list');
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 py-1 ${
-                  activeTab === 'question'
-                    ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                className="group flex flex-col items-center justify-center gap-1 py-1 min-w-0 cursor-pointer"
               >
-                <Target className="w-4.5 h-4.5" />
-                <span className="text-[10px]">真题 ({examTotal})</span>
+                <div
+                  className={`w-12 h-7 rounded-full flex items-center justify-center transition-all ${
+                    activeTab === 'question'
+                      ? 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/25 dark:text-indigo-300'
+                      : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-white/5'
+                  }`}
+                >
+                  <Target className="w-4 h-4 shrink-0" />
+                </div>
+                <span
+                  className={`text-[11px] leading-none whitespace-nowrap truncate max-w-full ${
+                    activeTab === 'question'
+                      ? 'text-indigo-700 dark:text-indigo-300 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400 font-medium'
+                  }`}
+                >
+                  真题
+                  <span className="ml-0.5 text-[10px] opacity-75 font-normal">
+                    {examTotal}
+                  </span>
+                </span>
               </button>
 
+              {/* Tab 2: 面试知识点 */}
               <button
                 onClick={() => {
                   setActiveTab('knowledge');
                   setMobileView('list');
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 py-1 ${
-                  activeTab === 'knowledge'
-                    ? 'text-violet-600 dark:text-violet-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                className="group flex flex-col items-center justify-center gap-1 py-1 min-w-0 cursor-pointer"
               >
-                <BookMarked className="w-4.5 h-4.5" />
-                <span className="text-[10px]">知识点 ({knowledgeTotal})</span>
-              </button>
-
-              <button
-                onClick={() => {
-                  if (activeTab === 'sources' || activeTab === 'knowledge') {
-                    setActiveTab('question');
-                  }
-                  onPickRandom();
-                  setDetailSubTab('content');
-                  setMobileView('detail');
-                }}
-                className="flex flex-col items-center justify-center py-1"
-              >
-                <div className="px-3.5 py-1.5 rounded-full bg-gradient-to-r from-indigo-600 to-cyan-500 text-white shadow-md shadow-indigo-500/25 flex items-center gap-1 text-[11px] font-semibold active:scale-95 transition">
-                  <Shuffle className="w-3.5 h-3.5" />
-                  <span>随机抽题</span>
+                <div
+                  className={`w-12 h-7 rounded-full flex items-center justify-center transition-all ${
+                    activeTab === 'knowledge'
+                      ? 'bg-violet-100 text-violet-700 dark:bg-violet-500/25 dark:text-violet-300'
+                      : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-white/5'
+                  }`}
+                >
+                  <BookMarked className="w-4 h-4 shrink-0" />
                 </div>
+                <span
+                  className={`text-[11px] leading-none whitespace-nowrap truncate max-w-full ${
+                    activeTab === 'knowledge'
+                      ? 'text-violet-700 dark:text-violet-300 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400 font-medium'
+                  }`}
+                >
+                  知识点
+                  <span className="ml-0.5 text-[10px] opacity-75 font-normal">
+                    {knowledgeTotal}
+                  </span>
+                </span>
               </button>
 
+              {/* Tab 3: 收藏源归档 */}
               <button
                 onClick={() => {
                   setActiveTab('sources');
                   setMobileView('list');
                 }}
-                className={`flex flex-col items-center justify-center gap-0.5 py-1 ${
-                  activeTab === 'sources'
-                    ? 'text-indigo-600 dark:text-indigo-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
-                }`}
+                className="group flex flex-col items-center justify-center gap-1 py-1 min-w-0 cursor-pointer"
               >
-                <Layers className="w-4.5 h-4.5" />
-                <span className="text-[10px]">
-                  收藏源 ({stats?.sources.total ?? 0})
+                <div
+                  className={`w-12 h-7 rounded-full flex items-center justify-center transition-all ${
+                    activeTab === 'sources'
+                      ? 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/25 dark:text-cyan-300'
+                      : 'text-slate-500 dark:text-slate-400 group-hover:bg-slate-100 dark:group-hover:bg-white/5'
+                  }`}
+                >
+                  <Layers className="w-4 h-4 shrink-0" />
+                </div>
+                <span
+                  className={`text-[11px] leading-none whitespace-nowrap truncate max-w-full ${
+                    activeTab === 'sources'
+                      ? 'text-cyan-800 dark:text-cyan-300 font-semibold'
+                      : 'text-slate-500 dark:text-slate-400 font-medium'
+                  }`}
+                >
+                  收藏源
+                  <span className="ml-0.5 text-[10px] opacity-75 font-normal">
+                    {stats?.sources.total ?? 0}
+                  </span>
+                </span>
+              </button>
+
+              {/* Action 4: 随机抽题 (unified vertical rhythm, never wraps!) */}
+              <button
+                onClick={() => {
+                  if (activeTab === 'sources') {
+                    setActiveTab('question');
+                    setPendingRandomOpen(true);
+                    return;
+                  }
+                  onPickRandom();
+                  setDetailSubTab('content');
+                  setMobileView('detail');
+                }}
+                className="group flex flex-col items-center justify-center gap-1 py-1 min-w-0 active:scale-95 transition cursor-pointer"
+              >
+                <div className="w-12 h-7 rounded-full bg-gradient-to-r from-indigo-600/12 to-cyan-500/16 dark:from-indigo-500/25 dark:to-cyan-500/25 border border-indigo-200/80 dark:border-indigo-400/30 text-indigo-600 dark:text-cyan-300 flex items-center justify-center group-hover:from-indigo-600 group-hover:to-cyan-500 group-hover:text-white group-hover:border-transparent transition-all">
+                  <Shuffle className="w-3.5 h-3.5 shrink-0" />
+                </div>
+                <span className="text-[11px] leading-none whitespace-nowrap font-semibold text-indigo-600 dark:text-cyan-300">
+                  随机一题
                 </span>
               </button>
             </div>
