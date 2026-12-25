@@ -18,7 +18,7 @@ from .security import (
     COOKIE_NAME,
     SESSION_TTL_SECONDS,
     check_rate_limit,
-    get_password_status,
+    is_password_protection_enabled,
     issue_session_token,
     record_login_result,
     verify_access_password,
@@ -51,8 +51,6 @@ def _extract_request_token(request: Request) -> str | None:
 def create_app() -> FastAPI:
     ensure_dirs()
     db.init_db()
-    # 确保访问密码存储已初始化
-    get_password_status()
 
     app = FastAPI(
         title="InterviewSkills Knowledge Base API",
@@ -79,14 +77,14 @@ def create_app() -> FastAPI:
     @app.middleware("http")
     async def access_password_gate(request: Request, call_next):
         """
-        全平台单密码门禁中间件：
-        除前端静态页面外壳与 /api/auth/{check,login,logout} 外，
+        可选单密码门禁中间件（默认关闭免密直连）：
+        当用户开启密码保护后，除前端静态页面外壳与 /api/auth/{check,login,logout} 外，
         未携带有效会话口令的请求一律 401 拒绝（包括全部 /api/* 数据接口与 /media/* 本地图片/视频流）。
         """
-        path = request.url.path
-        if request.method == "OPTIONS":
+        if not is_password_protection_enabled() or request.method == "OPTIONS":
             return await call_next(request)
 
+        path = request.url.path
         needs_auth = (
             path == "/api"
             or path.startswith("/api/")
@@ -107,13 +105,20 @@ def create_app() -> FastAPI:
                 )
         return await call_next(request)
 
-    # 挂载本地下载的图文/视频归档目录（受上方 access_password_gate 严格保护）
+    # 挂载本地下载的图文/视频归档目录（开启门禁时受上方 access_password_gate 严格保护）
     app.mount("/media", StaticFiles(directory=str(RAW_DIR)), name="media")
 
     @app.get("/api/auth/check")
     def api_auth_check(request: Request) -> dict[str, Any]:
+        enabled = is_password_protection_enabled()
+        if not enabled:
+            return {"ok": True, "auth_enabled": False, "authenticated": True}
         tok = _extract_request_token(request)
-        return {"ok": True, "authenticated": verify_session_token(tok)}
+        return {
+            "ok": True,
+            "auth_enabled": True,
+            "authenticated": verify_session_token(tok),
+        }
 
     @app.post("/api/auth/login")
     def api_auth_login(

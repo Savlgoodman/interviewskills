@@ -118,23 +118,59 @@ def auth_set_password(
     password: str = typer.Argument(
         ..., help="要设置的 Web / PWA 平台单访问密码（至少 4 位，修改后旧会话立即失效）"
     ),
+    enable: bool = typer.Option(
+        True,
+        "--enable/--no-enable",
+        help="设置密码的同时是否立即开启门禁（默认开启；传 --no-enable 可仅预置密码暂不启用）",
+    ),
 ):
-    """设置或修改 Web / PWA 平台的访问密码（无需账号，单密码保护全部接口）。"""
+    """设置 Web / PWA 平台的单访问密码并默认启用门禁（无需账号）。"""
     from .security import set_access_password
 
     try:
-        res = set_access_password(password)
+        res = set_access_password(password, enable=enable)
     except ValueError as exc:
         console.print(f"[red]设置失败: {exc}[/]")
         raise typer.Exit(1)
+    state_label = (
+        "[bold green]已开启（未验证口令的全部接口与媒体流将 401 拦截）[/]"
+        if res["enabled"]
+        else "[yellow]未启用（密码已保存，后续可执行 `iskill auth enable-password` 开启）[/]"
+    )
     console.print(
         Panel(
-            f"[bold green]✔ 平台访问密码已更新！[/]\n"
-            f"密码哈希文件: {res['source']}（已被 Git 忽略，绝不上传仓库）\n"
-            f"更新时间: {res['updated_at']}\n"
-            f"[dim]提示：若同时配置了环境变量 ISKILL_ACCESS_PASSWORD，环境变量优先级更高。[/]",
+            f"[bold green]✔ 平台访问密码已保存！[/]\n"
+            f"当前门禁状态: {state_label}\n"
+            f"密码哈希文件: {res['source']}（已被 Git 忽略）\n"
+            f"关闭门禁命令: [cyan]iskill auth disable-password[/]",
             title="Web / PWA 访问门禁",
         )
+    )
+
+
+@auth_app.command("enable-password")
+def auth_enable_password():
+    """开启 Web / PWA 平台单密码访问门禁（需已设置密码）。"""
+    from .security import set_password_protection_enabled
+
+    try:
+        res = set_password_protection_enabled(True)
+    except ValueError as exc:
+        console.print(f"[red]开启失败: {exc}[/]")
+        raise typer.Exit(1)
+    console.print(
+        f"[bold green]🔒 已开启平台单密码门禁！[/] (更新时间: {res['updated_at']})"
+    )
+
+
+@auth_app.command("disable-password")
+def auth_disable_password():
+    """关闭 Web / PWA 平台密码门禁（恢复默认免密直接访问）。"""
+    from .security import set_password_protection_enabled
+
+    res = set_password_protection_enabled(False)
+    console.print(
+        f"[bold green]🔓 已关闭平台密码门禁（当前为默认免密直连模式）！[/] (更新时间: {res['updated_at']})"
     )
 
 
@@ -142,25 +178,25 @@ def auth_set_password(
 def auth_password_status(
     as_json: bool = typer.Option(False, "--json", help="输出 JSON")
 ):
-    """查看当前 Web / PWA 访问密码配置状态（若为首次自动生成可查看初始口令）。"""
+    """查看当前 Web / PWA 访问密码门禁开关状态。"""
     from .security import get_password_status
 
     st = get_password_status()
     if as_json:
         _print_json(st)
         return
-    auto_pwd = st.get("auto_generated_plain")
-    extra = (
-        f"\n[bold yellow]首次自动生成的初始访问密码:[/] [bold cyan]{auto_pwd}[/]\n"
-        f"[dim]建议执行 `iskill auth set-password <你的新密码>` 修改为你自己的专属口令。[/]"
-        if auto_pwd
-        else "\n[green]已使用自定义密码保护（不保存明文）。[/]"
+    gate_str = (
+        "[bold green]🔒 已开启（未登录请求全部 401 拦截）[/]"
+        if st["enabled"]
+        else "[bold cyan]🔓 未启用（默认免密直连）[/]"
     )
     console.print(
         Panel(
-            f"门禁保护: [bold green]已强制开启（未认证请求全部 401 拦截）[/]\n"
-            f"生效来源: {st['source']}\n"
-            f"更新时间: {st['updated_at']}{extra}",
+            f"门禁开关: {gate_str}\n"
+            f"是否已配密码: {'是' if st['has_password'] else '否'}\n"
+            f"配置来源: {st['source']}\n"
+            f"[dim]开启命令: `iskill auth set-password \"密码\"` 或 `iskill auth enable-password`\n"
+            f"关闭命令: `iskill auth disable-password`[/]",
             title="Web / PWA 访问门禁状态",
         )
     )
@@ -1001,12 +1037,17 @@ def cmd_serve(
         "127.0.0.1", "--host", help="监听地址（部署服务器/手机局域网访问可传 0.0.0.0）"
     ),
     port: int = typer.Option(8765, "--port", "-p", help="监听端口"),
+    auth: bool | None = typer.Option(
+        None,
+        "--auth/--no-auth",
+        help="本次启动是否启用单密码门禁（默认不传则按本地配置，初始默认为关闭免密）",
+    ),
     password: str | None = typer.Option(
-        None, "--password", help="可选：本次启动覆盖指定平台访问密码（等价于 ISKILL_ACCESS_PASSWORD）"
+        None, "--password", help="可选：本次启动启用并指定平台访问密码"
     ),
     reload: bool = typer.Option(False, "--reload", help="开发热重载"),
 ):
-    """启动 InterviewSkills 本地知识库后端与 Web / PWA 前端服务（带单密码门禁保护）。"""
+    """启动 InterviewSkills 本地知识库后端与 Web / PWA 前端服务（默认免密，可按需开启单密码门禁）。"""
     import os
     import socket
     from .security import get_password_status
@@ -1016,20 +1057,28 @@ def cmd_serve(
             console.print("[red]--password 长度至少为 4 位[/]")
             raise typer.Exit(1)
         os.environ["ISKILL_ACCESS_PASSWORD"] = password.strip()
+        if auth is None:
+            os.environ["ISKILL_AUTH_ENABLED"] = "true"
+
+    if auth is True:
+        os.environ["ISKILL_AUTH_ENABLED"] = "true"
+        st_check = get_password_status()
+        if not st_check["has_password"]:
+            console.print(
+                '[red]开启 --auth 需要先设置密码：请加 `--password "你的密码"` 或先执行 `iskill auth set-password "你的密码"`[/]'
+            )
+            raise typer.Exit(1)
+    elif auth is False:
+        os.environ["ISKILL_AUTH_ENABLED"] = "false"
 
     pwd_st = get_password_status()
-    if pwd_st.get("auto_generated_plain"):
+    if pwd_st["enabled"]:
         console.print(
-            Panel(
-                f"[bold yellow]首次启动已自动开启单密码门禁！[/]\n"
-                f"初始访问密码: [bold cyan]{pwd_st['auto_generated_plain']}[/]\n"
-                f"修改密码命令: [green]iskill auth set-password \"你的密码\"[/]（或配置环境变量 ISKILL_ACCESS_PASSWORD）",
-                title="🔒 平台访问密码提示",
-            )
+            f"[bold yellow]🔒 单密码访问门禁: 已开启[/] (来源: {pwd_st['source']}) — 未登录请求全部 401 拦截"
         )
     else:
         console.print(
-            f"[cyan]🔒 单密码门禁已开启 (来源: {pwd_st['source']}) — 未认证 API 与媒体流全部拦截[/]"
+            "[dim]🔓 单密码访问门禁: 未启用（默认免密模式；如需开启可执行 `iskill auth set-password \"密码\"` 或传 `--auth`）[/]"
         )
 
     if not reload and host in ("127.0.0.1", "localhost"):

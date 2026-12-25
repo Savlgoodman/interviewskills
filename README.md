@@ -43,17 +43,19 @@ flowchart LR
 - **增量同步收藏夹**：*“帮我同步一下我的抖音面试收藏夹并提取入库”*（**严格只增不删**，哪怕抖音原帖日后过期或取消收藏，本地已存档的数据也绝不删除）；
 - **主动添加单条视频/图文链接**：*“帮我把这个作品 `https://www.douyin.com/xxxxxx`（或直接粘贴抖音 App 分享口令）加到库里面并提取”*（也可点击网页右上角 **「+ 添加抖音链接」** 按钮）。
 
-### 第 3 步：设置访问口令并启动后端与 Web / PWA 工作台（支持服务器部署与手机安装）
-平台内置**全接口单密码门禁**（无需账号，未输入正确访问密码前，所有 `/api/*` 数据接口与 `/media/*` 本地图片视频流全部 `401` 拦截）：
+### 第 3 步：启动后端与 Web / PWA 工作台（默认本地免密，部署服务器可按需开启单密码门禁）
+- **默认本地免密直连**：直接执行 `.\start.ps1`（或 `iskill serve --port 8765`），打开 `http://127.0.0.1:8765` 即可直接使用全部功能。
+- **可选单密码门禁（部署公网服务器 / 局域网分享时按需开启）**：开启后无需账号，仅输入一个访问密码才可使用功能，未验证时所有 `/api/*` 数据接口与 `/media/*` 媒体流全部 `401` 拦截：
 ```powershell
-# 设置你的专属平台访问密码（哈希保存在本地 .auth/，也可在服务器通过环境变量 ISKILL_ACCESS_PASSWORD 配置）
+# 【可选】设置密码并开启单密码访问门禁（哈希保存在本地 .auth/，也可配环境变量 ISKILL_ACCESS_PASSWORD）
 iskill auth set-password "你的访问密码"
 
-# 本地启动（访问 http://127.0.0.1:8765 或 http://localhost:8765）
-.\start.ps1
+# 随时关闭 / 重新开启门禁（关闭后恢复默认免密直连）
+iskill auth disable-password
+iskill auth enable-password
 
-# 服务器 / 局域网部署供手机访问与安装 PWA
-iskill serve --host 0.0.0.0 --port 8765
+# 服务器部署（也可单次启动时通过 --auth / --no-auth / --password 临时指定开关）
+iskill serve --host 0.0.0.0 --port 8765 --auth
 ```
 - **手机端与 PWA 原生级适配**：手机浏览器打开后支持一键 **「安装应用 / 添加到主屏幕」**（独立全屏无地址栏运行），采用专门针对单手拇指设计的 **底部玻璃导航栏 + 丝滑虚拟目录 + 全屏沉浸详情页（`题目解析 / 原帖对照` 双段切换 + 底部 `上一题 / 随机下一题 / 下一题` 快捷坞 + 半屏多维筛选抽屉）**。
 
@@ -105,8 +107,10 @@ python scripts/restore_snapshot.py
 iskill auth login                                       # 启动可见浏览器扫码登录抖音
 iskill auth status                                      # 检查登录态与签名凭证
 iskill auth collections                                 # 查看账号下所有收藏夹及作品数
-iskill auth set-password "你的密码"                     # 设置/修改 Web 与 PWA 平台单密码访问口令
-iskill auth password-status                             # 查看当前访问密码生效状态（或首次自动生成的初始口令）
+iskill auth set-password "你的密码"                     # 【可选】设置密码并开启 Web/PWA 单密码访问门禁
+iskill auth disable-password                            # 关闭密码门禁（恢复默认免密直连）
+iskill auth enable-password                             # 重新开启已配置的密码门禁
+iskill auth password-status                             # 查看当前门禁开关状态
 
 iskill sync --collection "面试"                         # 增量同步指定收藏夹（只增不删，超量自动预警）
 iskill sync --default-collection --limit 30             # 无专项夹时，同步默认全部收藏最近 30 条

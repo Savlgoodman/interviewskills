@@ -57,6 +57,7 @@ import type {
 export interface MobileWorkspaceProps {
   theme: 'light' | 'dark';
   onToggleTheme: () => void;
+  authEnabled: boolean;
   onLockLogout: () => void;
   canInstallPwa: boolean;
   onInstallPwa: () => void;
@@ -164,6 +165,7 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
   const {
     theme,
     onToggleTheme,
+    authEnabled,
     onLockLogout,
     canInstallPwa,
     onInstallPwa,
@@ -1150,13 +1152,15 @@ export default function MobileWorkspace(props: MobileWorkspaceProps) {
                   )}
                 </button>
 
-                <button
-                  onClick={onLockLogout}
-                  className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-rose-300"
-                  title="锁定并退出登录"
-                >
-                  <Lock className="w-4 h-4" />
-                </button>
+                {authEnabled && (
+                  <button
+                    onClick={onLockLogout}
+                    className="p-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 text-slate-600 dark:text-rose-300"
+                    title="锁定并退出登录"
+                  >
+                    <Lock className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             </div>
 

@@ -28,14 +28,21 @@ async function apiFetch(input: RequestInfo | URL, init?: RequestInit): Promise<R
   return res;
 }
 
-export async function checkAuthSession(): Promise<boolean> {
+export async function checkAuthSession(): Promise<{
+  authEnabled: boolean;
+  authenticated: boolean;
+}> {
   try {
     const res = await fetch('/api/auth/check', { credentials: 'include' });
-    if (!res.ok) return false;
+    if (!res.ok) return { authEnabled: true, authenticated: false };
     const data = await res.json();
-    return Boolean(data?.authenticated);
+    const authEnabled = Boolean(data?.auth_enabled);
+    return {
+      authEnabled,
+      authenticated: !authEnabled || Boolean(data?.authenticated),
+    };
   } catch {
-    return false;
+    return { authEnabled: false, authenticated: true };
   }
 }
 

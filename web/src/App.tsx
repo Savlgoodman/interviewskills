@@ -358,7 +358,8 @@ const QuestionSummaryRow = React.memo(function QuestionSummaryRow({
 });
 
 export default function App() {
-  // Single-Password Gate State
+  // Single-Password Gate State (default disabled unless user enables auth on backend)
+  const [authEnabled, setAuthEnabled] = useState<boolean>(false);
   const [authState, setAuthState] = useState<'checking' | 'locked' | 'authenticated'>(
     'checking'
   );
@@ -436,10 +437,12 @@ export default function App() {
 
   // Initial Auth Session Check & Global 401 Interceptor
   useEffect(() => {
-    checkAuthSession().then((ok) => {
-      setAuthState(ok ? 'authenticated' : 'locked');
+    checkAuthSession().then(({ authEnabled: enabled, authenticated }) => {
+      setAuthEnabled(enabled);
+      setAuthState(authenticated ? 'authenticated' : 'locked');
     });
     const onUnauthorized = () => {
+      setAuthEnabled(true);
       setAuthState('locked');
     };
     window.addEventListener('iskill:unauthorized', onUnauthorized);
@@ -1473,6 +1476,7 @@ export default function App() {
         <MobileWorkspace
           theme={theme}
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          authEnabled={authEnabled}
           onLockLogout={handleLockLogout}
           canInstallPwa={!isStandalonePwa}
           onInstallPwa={handleTriggerInstallPwa}
@@ -1790,13 +1794,15 @@ export default function App() {
               </button>
             )}
 
-            <button
-              onClick={handleLockLogout}
-              className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 dark:bg-slate-900 dark:hover:bg-rose-500/15 dark:text-slate-300 dark:hover:text-rose-300 dark:border-white/10 transition cursor-pointer"
-              title="锁定平台并退出登录"
-            >
-              <Lock className="w-4 h-4" />
-            </button>
+            {authEnabled && (
+              <button
+                onClick={handleLockLogout}
+                className="p-1.5 rounded-lg bg-white hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 dark:bg-slate-900 dark:hover:bg-rose-500/15 dark:text-slate-300 dark:hover:text-rose-300 dark:border-white/10 transition cursor-pointer"
+                title="锁定平台并退出登录"
+              >
+                <Lock className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
       </header>
